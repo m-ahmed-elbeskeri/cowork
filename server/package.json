@@ -5,14 +5,13 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node --watch server.js",
+    "test": "node scripts/run-tests.mjs"
   },
   "dependencies": {
-    "express": "^5.2.1",
-    "@anthropic-ai/claude-agent-sdk": "^0.2.7",
-    "@composio/core": "latest",
-    "@opencode-ai/sdk": "latest",
+    "@mariozechner/pi-coding-agent": "^0.68.1",
+    "cors": "^2.8.5",
     "dotenv": "^16.4.5",
-    "cors": "^2.8.5"
+    "express": "^5.2.1"
   }
 }

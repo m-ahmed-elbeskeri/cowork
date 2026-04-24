@@ -1,15 +1,31 @@
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, Menu, shell } = require('electron');
 const path = require('path');
 
 const isDev = process.env.NODE_ENV === 'development';
 
 if (isDev) {
   try {
-    // Enable live-reload for the main and renderer processes during development
-    require('electron-reload')(__dirname, {
-      electron: path.join(__dirname, 'node_modules', '.bin', 'electron'),
-      ignored: /server|node_modules/
-    });
+    const electronBinary = process.platform === 'win32' ? 'electron.cmd' : 'electron';
+
+    // Hot reload renderer assets and preload in dev. Main-process edits trigger
+    // a hard restart automatically through electron-reload.
+    require('electron-reload')(
+      [
+        path.join(__dirname, 'renderer'),
+        path.join(__dirname, 'preload.js')
+      ],
+      {
+        electron: path.join(__dirname, 'node_modules', '.bin', electronBinary),
+        hardResetMethod: 'exit',
+        awaitWriteFinish: {
+          stabilityThreshold: 200,
+          pollInterval: 100
+        },
+        ignored: /server|node_modules|[\/\\]\.|reference|docs/
+      }
+    );
+
+    console.log('Electron hot reload enabled');
   } catch (err) {
     console.warn('Live reload unavailable:', err);
   }
@@ -36,7 +52,7 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
   // Open DevTools in development (comment out for production)
-  // mainWindow.webContents.openDevTools();
+  // if (isDev) mainWindow.webContents.openDevTools({ mode: 'detach' });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -59,6 +75,7 @@ function createWindow() {
 // App lifecycle
 app.on('ready', () => {
   console.log('Electron app ready');
+  Menu.setApplicationMenu(null);
   createWindow();
 });
 

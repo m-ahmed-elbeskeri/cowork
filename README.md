@@ -102,7 +102,17 @@ See [Secure Clawdbot Documentation](./clawd/README.md) for full setup.
 - **Real-time Streaming** - Token-by-token response display
 - **Tool Visualization** - See tool inputs/outputs in the sidebar
 - **Skills Support** - Extend Claude with custom capabilities
-- **Modern UI** - Clean, dark-themed interface
+- **Auto-titled chats** - Haiku-tier model names every chat from its first exchange (toggle in Settings → Assistance)
+- **Fork conversations** - Branch a new chat from any user or assistant message, preserving history
+- **Edit & regenerate** - Click any user message, rewrite it, and the chat forks with the answer regenerated from that point
+- **Artifacts pane** - When Claude emits `html` / `svg` / `mermaid` code, a side pane renders a live preview with Preview / Code tabs
+- **Chat minimap** - Right-edge mini-scrollbar shows every message at a glance; click any tick to jump; thinking and tool calls are visually marked
+- **Richer thinking blocks** - Collapsible reasoning with word count and rendered markdown inside
+- **⌘K command palette** - Fuzzy-search every action: switch chats, fork, export, theme, artifacts, more
+- **Keyboard-first** - `⌘/`  opens a live shortcut cheatsheet; all actions have bindings
+- **Suggested follow-ups** - Auto-generated chips offer the next three prompts, one click away (toggle in Settings → Assistance)
+- **Markdown export** - Save or copy the full transcript as clean Markdown
+- **Modern UI** - Clean, themed interface with a noise-on-paper accent
 
 ### 🦑 Secure Clawdbot
 - **Multi-Platform** - WhatsApp, Telegram, Signal, iMessage
@@ -157,20 +167,71 @@ See [Agent Skills documentation](https://platform.claude.com/docs/en/agent-sdk/s
 
 ---
 
+## Keyboard shortcuts
+
+Open the live list in-app with `⌘/` (Mac) or `Ctrl+/` (Windows/Linux). Highlights:
+
+| Action | Shortcut |
+|---|---|
+| Command palette | `⌘K` / `Ctrl+K` |
+| New chat | `⌘⇧O` / `Ctrl+Shift+O` |
+| Rename chat | `⌘⇧R` / `Ctrl+Shift+R` |
+| Regenerate title | `⌘⇧T` / `Ctrl+Shift+T` |
+| Fork from last reply | `⌘⇧F` / `Ctrl+Shift+F` |
+| Toggle artifacts pane | `⌘⇧A` / `Ctrl+Shift+A` |
+| Export as Markdown | `⌘⇧E` / `Ctrl+Shift+E` |
+| Focus composer | `⌘L` / `Ctrl+L` |
+| Search chats | `⌘⇧K` / `Ctrl+Shift+K` |
+| Toggle sidebar | `⌘B` / `Ctrl+B` |
+| Show this cheatsheet | `⌘/` / `Ctrl+/` |
+| Close overlay | `Esc` |
+
+---
+
+## Tests
+
+Zero-dep tests using Node's built-in runner. 50 assertions across pure generators and renderer helpers — no Electron or live API needed.
+
+```bash
+npm test              # runs renderer tests + server tests
+npm run test:renderer # just the renderer helpers
+npm run test:server   # just the server modules
+```
+
+Covered: title generation (prompt shape, normalisation, guards), suggestion parsing (JSON, prose, bullets, de-dup, truncation), cheap-model selection (word-boundary matching, provider preference, fallbacks), assistance settings (defaults, explicit false, unknown-key stripping), fuzzy command matching, keyboard shortcut parsing (mod→meta/ctrl, modifier parity), Markdown export (role sections, tool calls, tool results, thinking blocks, slug generation), artifact detection (fence parsing, kind mapping, assistant-only collection, title attributes, Mermaid source escaping), minimap markers (role classification, weight scaling, thinking/tool flags), edit-regenerate planning (user-only target, mid-thread vs first-turn, array-content extraction).
+
+---
+
 ## Project Structure
 
 ```
 open-claude-cowork/
-├── main.js              # Electron main process
-├── renderer/            # Frontend UI
-├── server/              # Backend + providers
-│   ├── providers/       # Claude & Opencode implementations
-│   └── server.js        # Express server
-├── clawd/               # Secure Clawdbot (messaging bot)
-│   ├── cli.js           # Entry point
-│   ├── adapters/        # WhatsApp, Telegram, Signal, iMessage
-│   └── README.md        # Full documentation
-└── .claude/skills/      # Custom agent skills
+├── main.js                      # Electron main process
+├── preload.js                   # Electron preload → window.pi IPC bridge
+├── renderer/                    # Frontend UI
+│   ├── index.html
+│   ├── renderer.js              # Main application logic
+│   ├── fuzzy.js                 # Pure fuzzy matcher (UMD, tested)
+│   ├── markdown-export.js       # Transcript → Markdown (UMD, tested)
+│   ├── shortcuts.js             # Keyboard shortcut registry (UMD, tested)
+│   ├── artifacts.js             # Code-fence → artifact detector (UMD, tested)
+│   ├── minimap.js               # Transcript → minimap markers (UMD, tested)
+│   ├── edit-regenerate.js       # Edit-a-user-message planner (UMD, tested)
+│   ├── palette.js               # ⌘K command palette controller
+│   ├── shortcuts-panel.js       # Shortcut cheatsheet overlay
+│   └── artifacts-panel.js       # Right-side artifact preview pane
+├── server/                      # Backend
+│   ├── server.js                # Express + SSE routes
+│   ├── pi-driver.js             # Session / workspace lifecycle
+│   ├── session-enhancers.js     # Approval gating + request_user_input tool
+│   ├── title-generator.js       # Auto-titles (tested)
+│   ├── suggestions-generator.js # Follow-up chips (tested)
+│   ├── cheap-model.js           # Picks a Haiku-tier model for aux tasks
+│   └── tests/                   # node:test suites
+├── tests/                       # Renderer helper tests (node:test)
+├── scripts/run-tests.mjs        # Cross-platform test discovery
+├── clawd/                       # Secure Clawdbot (messaging bot)
+└── .claude/skills/              # Custom agent skills
 ```
 
 ---

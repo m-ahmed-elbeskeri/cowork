@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mkdir -p ~/.claude/skills/iterate-production-readiness/references)",
+      "Read(//c/Users/A/.claude/skills/**)"
+    ]
+  }
+}
