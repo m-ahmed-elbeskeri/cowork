@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 const MAX_CONCURRENT_BACKGROUND = 4;
+const MAX_QUEUE_LENGTH = 50;
 const MAX_DEPTH = parseInt(process.env.COWORK_MAX_SUBAGENT_DEPTH ?? '3', 10);
 
 // ─── SubagentManager ──────────────────────────────────────────────────────────
@@ -115,6 +116,9 @@ export class SubagentManager {
     if (this.runningBackground < this.maxConcurrent) {
       this._run(subagentId);
     } else {
+      if (this.queue.length >= MAX_QUEUE_LENGTH) {
+        throw new Error(`Subagent queue full (limit: ${MAX_QUEUE_LENGTH}) — too many pending background agents`);
+      }
       this.queue.push(subagentId);
     }
   }

@@ -14,12 +14,14 @@ import { randomUUID } from 'node:crypto';
 import { createApprovalExtension, createRequestUserInputTool } from './session-enhancers.js';
 import { createAgentTool, createGetSubagentResultTool, createSteerSubagentTool } from './subagent-tools.js';
 import { SubagentManager } from './subagent-manager.js';
-import { refreshRegistry, getAgentConfig } from './agent-registry.js';
+import { refreshRegistry, getAgentConfig, listAgents } from './agent-registry.js';
 import { generateTitle, shouldAutoTitle, hasEnoughTranscript } from './title-generator.js';
 import { generateSuggestions } from './suggestions-generator.js';
 import { pickCheapModel } from './cheap-model.js';
+import { logger } from './logger.js';
 
 const MAX_HISTORY_EVENTS_PER_SESSION = 500;
+const MAX_SSE_SUBSCRIBERS = 20;
 
 export function normalizeSettings(raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
@@ -70,7 +72,7 @@ export class PiDriver {
         this.settings = normalizeSettings({ ...this.settings, ...raw });
       }
     } catch (err) {
-      console.warn('[pi-driver] settings load failed:', err.message);
+      logger.warn({ err, path: this.settingsPath }, 'pi-driver.settings_load_failed');
     }
   }
 
@@ -100,7 +102,7 @@ export class PiDriver {
         }
       }
     } catch (err) {
-      console.warn('[pi-driver] catalog load failed:', err.message);
+      logger.warn({ err, path: this.catalogPath }, 'pi-driver.catalog_load_failed');
     }
     this.catalogLoaded = true;
   }
@@ -219,6 +221,9 @@ export class PiDriver {
   }
 
   async writeWorkspaceFile(workspaceId, relativePath, contents) {
+    if (typeof relativePath !== 'string' || relativePath.includes('\0')) {
+      throw new Error('Invalid relativePath: null bytes not allowed');
+    }
     const ws = this.getWorkspace(workspaceId);
     const root = resolve(ws.dataDir || ws.path);
     const targetPath = resolve(root, relativePath);
@@ -707,7 +712,8 @@ export class PiDriver {
           snippet: snippetSource.slice(0, 240)
         };
       })
-      .filter(Boolean);
+      .filter(Boolean)
+      .slice(0, 50);
   }
 
   async closeSession(sessionId) {
@@ -719,11 +725,12 @@ export class PiDriver {
     for (const request of r.pendingUserInputs.values()) {
       request.resolve?.({});
     }
-    try { await r.session.abort(); } catch {}
-    try { r.unsubscribe?.(); } catch {}
-    try { r.session.dispose(); } catch {}
+    try { await r.session.abort(); } catch (err) { logger.warn({ err, sessionId }, 'session.abort_failed'); }
+    try { r.unsubscribe?.(); } catch (err) { logger.warn({ err, sessionId }, 'session.unsubscribe_failed'); }
+    try { r.session.dispose(); } catch (err) { logger.warn({ err, sessionId }, 'session.dispose_failed'); }
     this.sessions.delete(sessionId);
     this.sessionListeners.delete(sessionId);
+    logger.info({ sessionId }, 'session.closed');
   }
 
   // ─── event fan-out ────────────────────────────────────────────
@@ -731,6 +738,9 @@ export class PiDriver {
     const record = this.getSessionRecord(sessionId);
     let set = this.sessionListeners.get(sessionId);
     if (!set) { set = new Set(); this.sessionListeners.set(sessionId, set); }
+    if (set.size >= MAX_SSE_SUBSCRIBERS) {
+      throw new Error(`Too many SSE subscribers for session ${sessionId} (limit: ${MAX_SSE_SUBSCRIBERS})`);
+    }
     set.add(listener);
     // Replay history to late joiner
     if (replayHistory) {
@@ -779,7 +789,7 @@ export class PiDriver {
       try {
         listener(wrapped);
       } catch (err) {
-        console.error('[pi-driver] synthetic listener error:', err);
+        logger.error({ err, sessionId: record.sessionId }, 'pi-driver.synthetic_listener_error');
       }
     }
   }
@@ -824,7 +834,7 @@ export class PiDriver {
     const listeners = this.sessionListeners.get(record.sessionId);
     if (listeners) {
       for (const l of listeners) {
-        try { l(wrapped); } catch (err) { console.error('[pi-driver] listener error:', err); }
+        try { l(wrapped); } catch (err) { logger.error({ err, sessionId: record.sessionId }, 'pi-driver.listener_error'); }
       }
     }
 
@@ -848,7 +858,7 @@ export class PiDriver {
           }
         };
         for (const l of parentListeners) {
-          try { l(parentWrapped); } catch {}
+          try { l(parentWrapped); } catch (err) { logger.warn({ err, sessionId: record.parentSessionId }, 'sse.parent_listener_throw'); }
         }
       }
     }
@@ -862,7 +872,7 @@ export class PiDriver {
       try {
         await this.generateSessionTitle(record.sessionId);
       } catch (err) {
-        console.warn('[pi-driver] auto-title failed:', err.message);
+        logger.warn({ err, sessionId: record.sessionId }, 'pi-driver.auto_title_failed');
       }
     }
 
@@ -871,7 +881,7 @@ export class PiDriver {
       try {
         await this.generateSessionSuggestions(record.sessionId);
       } catch (err) {
-        console.warn('[pi-driver] suggestions failed:', err.message);
+        logger.warn({ err, sessionId: record.sessionId }, 'pi-driver.suggestions_failed');
       }
     }
   }

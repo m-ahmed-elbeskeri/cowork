@@ -141,3 +141,5 @@ vite.config.ts.timestamp-*
 .vite/
 
 .DS_Store
+# Third-party reference repos (908MB of embedded git repos)
+reference/

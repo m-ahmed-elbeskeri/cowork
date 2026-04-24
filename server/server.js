@@ -6,19 +6,39 @@ import dotenv from 'dotenv';
 import { readdir, readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { PiDriver } from './pi-driver.js';
+import { logger } from './logger.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
-const app = express();
-const PORT = process.env.PORT || 3001;
+// ─── app factory ─────────────────────────────────────────────────────────────
+// createApp() wires all routes onto a fresh Express instance using the provided
+// driver. Called by the direct-run block below AND by integration tests (which
+// supply a test-scoped PiDriver pointed at a temp directory).
+export function createApp(driver) {
+  const app = express();
 
-const driver = new PiDriver();
+  app.use(cors({
+    origin: (origin, cb) => {
+      // Electron renderer fetches (file:// context) have no Origin header → pass through.
+      // localhost and 127.0.0.1 on any port are allowed for dev scenarios.
+      if (
+        !origin ||
+        origin === 'null' ||
+        /^(file:|http:\/\/localhost(:\d+)?$|http:\/\/127\.0\.0\.1(:\d+)?$)/.test(origin)
+      ) {
+        return cb(null, true);
+      }
+      cb(new Error('CORS: origin not allowed'));
+    }
+  }));
+  app.use(express.json({ limit: '20mb' }));
 
-app.use(cors());
-app.use(express.json({ limit: '20mb' }));
+  // Per-session rate limit for the /explain endpoint (outbound Anthropic API calls).
+  const EXPLAIN_RATE_LIMIT = { windowMs: 60_000, maxCalls: 10 };
+  const explainRateMap = new Map(); // sessionId -> { count, windowStart }
 
 // ─── models ───
 app.get('/api/models', (_req, res) => {
@@ -83,8 +103,12 @@ app.post('/api/workspaces/:id/write-file', async (req, res) => {
 });
 
 app.delete('/api/workspaces/:id', async (req, res) => {
-  const ok = await driver.removeWorkspace(req.params.id);
-  res.json({ success: ok });
+  try {
+    const ok = await driver.removeWorkspace(req.params.id);
+    res.json({ success: ok });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ─── sessions ───
@@ -98,7 +122,7 @@ app.post('/api/sessions', async (req, res) => {
     const snap = await driver.createSession(req.body);
     res.json(snap);
   } catch (err) {
-    console.error('[sessions] create failed:', err);
+    logger.error({ err, workspaceId: req.body?.workspaceId }, 'sessions.create_failed');
     res.status(400).json({ error: err.message });
   }
 });
@@ -145,7 +169,7 @@ app.post('/api/sessions/:id/message', async (req, res) => {
     await driver.sendUserMessage(req.params.id, req.body);
     res.json({ success: true });
   } catch (err) {
-    console.error('[sessions] send failed:', err);
+    logger.error({ err, sessionId: req.params.id }, 'sessions.send_failed');
     res.status(400).json({ error: err.message });
   }
 });
@@ -201,6 +225,20 @@ app.post('/api/sessions/:id/user-inputs/:requestId', async (req, res) => {
 });
 
 app.post('/api/sessions/:id/user-inputs/:requestId/explain', async (req, res) => {
+  // Per-session rate limit: max 10 calls per 60 s to bound Anthropic quota usage.
+  const now = Date.now();
+  const key = req.params.id;
+  const entry = explainRateMap.get(key);
+  if (entry && (now - entry.windowStart) < EXPLAIN_RATE_LIMIT.windowMs) {
+    if (entry.count >= EXPLAIN_RATE_LIMIT.maxCalls) {
+      res.set('Retry-After', Math.ceil((entry.windowStart + EXPLAIN_RATE_LIMIT.windowMs - now) / 1000));
+      return res.status(429).json({ error: 'Too many /explain calls for this session; retry after window.' });
+    }
+    entry.count++;
+  } else {
+    explainRateMap.set(key, { count: 1, windowStart: now });
+  }
+
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return res.status(503).json({ error: 'No Anthropic API key configured.' });
 
@@ -218,6 +256,7 @@ app.post('/api/sessions/:id/user-inputs/:requestId/explain', async (req, res) =>
     (contextParts ? `${contextParts}\n` : '') +
     `\nIn 2–3 sentences explain the key tradeoffs or practical implications of choosing this option. Be concrete, not generic.`;
 
+  const EXPLAIN_TIMEOUT_MS = 10_000;
   try {
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -231,11 +270,15 @@ app.post('/api/sessions/:id/user-inputs/:requestId/explain', async (req, res) =>
         max_tokens: 200,
         messages: [{ role: 'user', content: userMessage }],
       }),
+      signal: AbortSignal.timeout(EXPLAIN_TIMEOUT_MS),
     });
     const data = await response.json();
     const explanation = data.content?.[0]?.text?.trim() || 'Unable to generate explanation.';
     res.json({ explanation });
   } catch (err) {
+    if (err.name === 'AbortError' || err.name === 'TimeoutError') {
+      return res.status(504).json({ error: 'upstream_timeout' });
+    }
     res.status(500).json({ error: err.message });
   }
 });
@@ -289,8 +332,12 @@ app.post('/api/sessions/:id/fork', async (req, res) => {
 });
 
 app.delete('/api/sessions/:id', async (req, res) => {
-  await driver.closeSession(req.params.id);
-  res.json({ success: true });
+  try {
+    await driver.closeSession(req.params.id);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ─── SSE events per session ───
@@ -317,15 +364,25 @@ app.get('/api/sessions/:id/events', (req, res) => {
       },
       { replayHistory: req.query?.replay !== '0' },
     );
+    logger.info({ sessionId: req.params.id }, 'sse.subscribed');
 
     req.on('close', () => {
       clearInterval(heartbeat);
+      logger.info({ sessionId: req.params.id }, 'sse.client_disconnected');
       try { unsub?.(); } catch {}
     });
   } catch (err) {
+    logger.error({ err, sessionId: req.params.id }, 'sse.setup_failed');
     try { unsub?.(); } catch {}
-    if (!res.headersSent) res.status(404).json({ error: err.message });
-    else res.end();
+    if (!res.headersSent) {
+      if (/Too many SSE subscribers/.test(err.message)) {
+        res.status(503).json({ error: err.message });
+      } else {
+        res.status(404).json({ error: err.message });
+      }
+    } else {
+      res.end();
+    }
   }
 });
 
@@ -407,13 +464,54 @@ app.patch('/api/settings', async (req, res) => {
 });
 
 app.get('/api/health', (_req, res) => {
-  res.json({
-    status: 'ok',
+  const checks = { modelRegistry: 'ok', providers: [] };
+  let modelRegistryOk = true;
+
+  // Probe the model registry; a throw here means the backend cannot serve model lookups.
+  try {
+    driver.modelRegistry.refresh();
+    driver.modelRegistry.getAll();
+  } catch (err) {
+    modelRegistryOk = false;
+    checks.modelRegistry = 'error';
+    logger.error({ err }, 'health.model_registry_failed');
+  }
+
+  // Per-provider auth summary — used to mark the service "degraded" when no
+  // provider has working credentials, without failing the liveness check.
+  let providerSummary = [];
+  try {
+    providerSummary = driver.listProvidersWithAuth();
+  } catch (err) {
+    logger.warn({ err }, 'health.providers_enumeration_failed');
+  }
+  checks.providers = providerSummary.map(p => ({
+    provider: p.provider,
+    authed: !!p.authed,
+    models: p.models
+  }));
+  const anyProviderAuthed = checks.providers.some(p => p.authed);
+
+  const fatalUnready = !modelRegistryOk;
+  const degraded = !fatalUnready && !anyProviderAuthed;
+
+  // Keep `status: 'ok'` on the happy path for backwards compatibility with
+  // existing callers; additive fields (`healthy`, `checks`) layer on top.
+  const status = fatalUnready ? 'error' : (degraded ? 'degraded' : 'ok');
+  const healthy = !fatalUnready;
+
+  res.status(fatalUnready ? 503 : 200).json({
+    status,
+    healthy,
     timestamp: new Date().toISOString(),
     workspaces: driver.listWorkspaces().length,
-    environment: driver.getEnvironmentInfo()
+    environment: driver.getEnvironmentInfo(),
+    checks
   });
 });
+
+  return app;
+} // end createApp()
 
 // ─── skills helpers ───────────────────────────────────────────────────────────
 
@@ -446,26 +544,50 @@ async function discoverSkills(dir) {
           name: meta.name || entry.name,
           description: meta.description || ''
         });
-      } catch {}
+      } catch (err) {
+        logger.warn({ err, dir: path.join(dir, entry.name) }, 'skills.discover_failed');
+      }
     }
-  } catch {}
+  } catch (err) {
+    logger.warn({ err, dir }, 'skills.discover_failed');
+  }
   return skills;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// ─── direct-run entry point ───────────────────────────────────────────────────
+// Only execute when this file is run directly (`node server.js`), not when it is
+// imported by tests or other modules.
 
-await driver.initialize();
+const isMain = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 
-const server = app.listen(PORT, () => {
-  console.log(`\n✓ Backend on http://localhost:${PORT}`);
-  console.log(`  agentDir: ${driver.agentDir}`);
-  console.log(`  workspaces: ${driver.listWorkspaces().length}`);
-  console.log(`  models: ${driver.listModels().length} (${driver.listModels().filter(m => m.available).length} available)\n`);
-});
+if (isMain) {
+  const PORT = process.env.PORT || 3001;
+  const driver = new PiDriver();
 
-server.on('error', err => console.error('Server error:', err));
+  await driver.initialize();
 
-process.on('SIGINT', () => {
-  console.log('\nShutting down...');
-  server.close(() => process.exit(0));
-});
+  const app = createApp(driver);
+  const server = app.listen(PORT, () => {
+    console.log(`\n✓ Backend on http://localhost:${PORT}`);
+    console.log(`  agentDir: ${driver.agentDir}`);
+    console.log(`  workspaces: ${driver.listWorkspaces().length}`);
+    console.log(`  models: ${driver.listModels().length} (${driver.listModels().filter(m => m.available).length} available)\n`);
+  });
+
+  server.on('error', err => logger.error({ err }, 'server.error'));
+
+  const FORCE_EXIT_MS = 5000;
+
+  async function gracefulShutdown(signal) {
+    console.log(`\nReceived ${signal}. Shutting down...`);
+    const killTimer = setTimeout(() => {
+      console.error('[server] gracefulShutdown: force exit after', FORCE_EXIT_MS, 'ms');
+      process.exit(1);
+    }, FORCE_EXIT_MS);
+    killTimer.unref();
+    server.close(() => process.exit(0));
+  }
+
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+}

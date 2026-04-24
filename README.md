@@ -68,7 +68,8 @@ Both include **500+ app integrations** via Composio (Gmail, Slack, GitHub, Googl
 ```bash
 git clone https://github.com/ComposioHQ/open-claude-cowork.git
 cd open-claude-cowork
-./setup.sh
+npm install
+cd server && npm install && cd ..
 ```
 
 Then run in two terminals:
@@ -190,7 +191,7 @@ Open the live list in-app with `⌘/` (Mac) or `Ctrl+/` (Windows/Linux). Highlig
 
 ## Tests
 
-Zero-dep tests using Node's built-in runner. 50 assertions across pure generators and renderer helpers — no Electron or live API needed.
+Zero-dep tests using Node's built-in runner. 127 assertions across pure generators, renderer helpers, and HTTP-layer server routes — no Electron or live API needed.
 
 ```bash
 npm test              # runs renderer tests + server tests
@@ -198,7 +199,7 @@ npm run test:renderer # just the renderer helpers
 npm run test:server   # just the server modules
 ```
 
-Covered: title generation (prompt shape, normalisation, guards), suggestion parsing (JSON, prose, bullets, de-dup, truncation), cheap-model selection (word-boundary matching, provider preference, fallbacks), assistance settings (defaults, explicit false, unknown-key stripping), fuzzy command matching, keyboard shortcut parsing (mod→meta/ctrl, modifier parity), Markdown export (role sections, tool calls, tool results, thinking blocks, slug generation), artifact detection (fence parsing, kind mapping, assistant-only collection, title attributes, Mermaid source escaping), minimap markers (role classification, weight scaling, thinking/tool flags), edit-regenerate planning (user-only target, mid-thread vs first-turn, array-content extraction).
+Covered: title generation (prompt shape, normalisation, guards), suggestion parsing (JSON, prose, bullets, de-dup, truncation), cheap-model selection (word-boundary matching, provider preference, fallbacks), assistance settings (defaults, explicit false, unknown-key stripping), fuzzy command matching, keyboard shortcut parsing (mod→meta/ctrl, modifier parity), Markdown export (role sections, tool calls, tool results, thinking blocks, slug generation), artifact detection (fence parsing, kind mapping, assistant-only collection, title attributes, Mermaid source escaping), minimap markers (role classification, weight scaling, thinking/tool flags), edit-regenerate planning (user-only target, mid-thread vs first-turn, array-content extraction), HTTP session routes (PATCH empty-title validation → 400, GET unknown-session-id → 404, DELETE session success path → 200).
 
 ---
 
@@ -244,6 +245,18 @@ open-claude-cowork/
 | API key error | Check `.env` - Anthropic keys start with `sk-ant-` |
 | Session not persisting | Check server logs for session ID |
 | Streaming slow | Check firewall/network for SSE connections |
+
+**Backend not starting**
+Check that `ANTHROPIC_API_KEY` is set in your `.env` file (copied from `.env.example`). Also ensure port 3001 is free — another process may be using it. Change the port via `PORT=3002 npm start` in the `server/` directory.
+
+**SSE stream drops mid-message**
+Restart both the Electron app and the backend server (`cd server && npm start`). Check the server terminal for error output — network proxies and firewalls sometimes buffer SSE connections.
+
+**No models listed in the UI**
+At least one provider API key must be present in `.env`: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `MISTRAL_API_KEY`, or `AZURE_INFERENCE_API_KEY`. The model picker is empty until the backend can reach at least one provider.
+
+**"Request timed out" shown in the UI**
+The Electron frontend could not reach the backend within its timeout window. Confirm the server process is running, check server logs for crash output, and verify no firewall rule blocks `localhost:3001`.
 
 ---
 

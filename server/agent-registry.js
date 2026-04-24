@@ -1,5 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -125,7 +125,7 @@ function initRegistry() {
 function loadAgentFromFile(filePath, source) {
   // Synchronous-friendly: returns null on parse error
   try {
-    const text = require('node:fs').readFileSync(filePath, 'utf8');
+    const text = readFileSync(filePath, 'utf8');
     const { meta, body } = parseFrontmatter(text);
     if (!meta.name) return null;
     return {

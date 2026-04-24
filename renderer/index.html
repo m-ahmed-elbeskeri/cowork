@@ -4,8 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cowork</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' http://localhost:3001; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'">
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <!-- marked v18.0.2 vendored locally — no CDN dependency (security: SRI/supply-chain) -->
+  <script src="vendor/marked.min.js"></script>
+  <!-- DOMPurify v3.4.1 vendored locally — XSS sanitization for marked output -->
+  <script src="vendor/dompurify.min.js"></script>
   <script src="fuzzy.js"></script>
   <script src="shortcuts.js"></script>
   <script src="markdown-export.js"></script>

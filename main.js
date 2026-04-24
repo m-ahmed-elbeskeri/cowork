@@ -1,7 +1,32 @@
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const { app, BrowserWindow, Menu, shell, session } = require('electron');
 const path = require('path');
 
+// SECURITY: Content-Security-Policy applied to every response headed to the renderer.
+// Belt-and-suspenders alongside the <meta http-equiv="Content-Security-Policy"> tag
+// in renderer/index.html. Keep these in sync.
+const CSP_HEADER_VALUE = "default-src 'self'; script-src 'self'; connect-src 'self' http://localhost:3001; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'";
+
 const isDev = process.env.NODE_ENV === 'development';
+
+process.on('uncaughtException', (err) => {
+  console.error('[main] uncaughtException:', err);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[main] unhandledRejection:', reason);
+});
+
+function safeOpenExternal(url) {
+  try {
+    const p = new URL(url).protocol;
+    if (!['https:', 'http:', 'mailto:'].includes(p)) {
+      console.warn('[main] safeOpenExternal blocked protocol:', p, url);
+      return;
+    }
+    shell.openExternal(url);
+  } catch (err) {
+    console.warn('[main] safeOpenExternal failed:', err.message);
+  }
+}
 
 if (isDev) {
   try {
@@ -59,7 +84,7 @@ function createWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    safeOpenExternal(url);
     return { action: 'deny' };
   });
 
@@ -67,7 +92,7 @@ function createWindow() {
     // If navigating away from our app, open in external browser
     if (!url.startsWith('file://')) {
       event.preventDefault();
-      shell.openExternal(url);
+      safeOpenExternal(url);
     }
   });
 }
@@ -76,6 +101,20 @@ function createWindow() {
 app.on('ready', () => {
   console.log('Electron app ready');
   Menu.setApplicationMenu(null);
+
+  // SECURITY: Inject CSP header on every response to the renderer. This augments
+  // the <meta http-equiv="Content-Security-Policy"> in renderer/index.html so
+  // that responses without meta parsing (e.g. file:// loads, subresources) are
+  // still covered.
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [CSP_HEADER_VALUE]
+      }
+    });
+  });
+
   createWindow();
 });
 

@@ -1,0 +1,172 @@
+{
+  "iteration": 4,
+  "target_score": 9,
+  "overall_score": 7.2,
+  "category_scores": {
+    "correctness_error_handling": 7.0,
+    "security": 7.8,
+    "observability": 7.5,
+    "testing": 7.0,
+    "performance_scalability": 6.8,
+    "code_quality_maintainability": 7.1,
+    "operational_readiness": 7.3
+  },
+  "category_findings": {
+    "correctness_error_handling": [
+      "server/server.js:372 — req.on('close') unsub cleanup still uses bare `catch {}`. If the unsubscribe thunk throws, the error is silent. This is a different site from the closeSession catches fixed in iter-3; iter-3 fixed the pi-driver-level cleanup but the SSE route-level cleanup was not addressed.",
+      "server/server.js:376 — SSE outer catch block also uses bare `catch {}` on `try { unsub?.(); }`. Same pattern: a failing unsub on the error-path is completely invisible.",
+      "server/agent-registry.js:166 — loadAgentsFromDir outer try/catch uses bare `catch {}`. A filesystem error enumerating agents (e.g. permissions on ~/.pi/agents) silently produces an empty agent list with no log. The function returns without any diagnostic."
+    ],
+    "security": [
+      "renderer/renderer.js:3403-3404 — markdownToHtml falls back to returning raw DOMPurify-unchecked HTML if `window.DOMPurify` is falsy. Vendor is bundled locally (renderer/vendor/dompurify.min.js) so this path is very unlikely in practice, but if the script load order is disturbed or the vendor file is missing, LLM-generated markdown is injected unsanitized into the DOM. A guard that throws or falls back to escapeHtml-wrapped text would eliminate the surface entirely.",
+      "main.js:7 — CSP `connect-src` includes only `http://localhost:3001`. If a user calls `window.pi.setServerUrl('http://localhost:4000')` (preload.js:57-60 allows this), the CSP in both main.js and renderer/index.html:7 will block requests to port 4000 — failing silently in the renderer with no user-facing error. The CSP should be constructed dynamically from the configured port, or use `http://localhost:*`.",
+      "server/server.js:40-41 — explainRateMap is declared inside createApp() and is never pruned. A session that is closed via DELETE /api/sessions/:id does not remove its entry from this Map. Over the lifetime of a long-running backend with many sessions created and deleted, this is a slow memory accumulation. Adding a delete call in the /api/sessions/:id DELETE handler's finally-equivalent would bound it."
+    ],
+    "observability": [
+      "server/server.js:571-574 — The direct-run startup block uses console.log for the startup banner (port, agentDir, workspace/model counts) rather than logger.info. This is unstructured output that a log aggregator cannot parse, and it goes to stdout rather than stderr (where all other structured logs go). Small but inconsistent.",
+      "server/server.js — No request-ID or correlation-ID middleware. Concurrent 4xx errors at the same millisecond from different renderer requests cannot be correlated in logs. A UUID middleware (crypto.randomUUID() attached to res.locals.reqId, emitted in each logger call) is the standard fix — noted from iter-3 and still absent.",
+      "server/agent-registry.js:166 — Agent discovery errors produce no log output (bare catch {}), so a permissions failure on the agents directory is invisible in any observability tooling."
+    ],
+    "testing": [
+      "README.md:194 — Test count says '127 assertions' but the actual suite now produces 129 (88 renderer + 41 server). Two new tests were added in the iter-3 sse-tests-and-cors-test cluster but the README count was not updated from 127 to 129.",
+      "server/tests/server.test.js — /explain rate-limit logic (server.js:228-239) has zero test coverage. The rate-limit guard is the most recently added security feature (iter-3 rank-9) and is exercised by no assertions. A test that makes 11 sequential calls to /explain with the same session-id stub and asserts the 11th returns 429 with a Retry-After header would lock in this behaviour.",
+      "server/pi-driver.js — searchSessions, forkSession, createSession have no unit or integration test. searchSessions in particular has observable behaviour (result cap at 50, snippet truncation at 240 chars, workspace title matching) that is untested and could regress silently.",
+      "server/tests/server.test.js — The test suite shares a single driver instance across all tests with no per-test session isolation. Tests that inject stub sessions (tests 9 and 8) do clean up via finally, but a test that throws before cleanup could leave a stub in the shared driver, affecting subsequent tests. Test ordering-dependence is present in principle."
+    ],
+    "performance_scalability": [
+      "server/server.js:41 — explainRateMap (Map<sessionId,{count,windowStart}>) accumulates one entry per unique session that ever calls /explain and is never evicted. For a long-running backend with sessions created and deleted over weeks, this is an unbounded in-memory structure. A WeakMap is not viable here (string keys), but a simple size check or an LRU with a max of, say, 500 entries would bound it.",
+      "server/pi-driver.js:50-51 — sessions Map is still never pruned for orphaned sessions. removeWorkspace() (server/pi-driver.js:197-208) now closes sessions before deleting the workspace, which addresses one path. But if a session's workspace is deleted by external filesystem means (user rm -rf), the sessions entry lingers until the process restarts.",
+      "server/server.js:37 — express.json({ limit: '20mb' }) with no per-IP or global rate limiting. A rapid series of near-20MB POSTs to any route (including unauthenticated routes like POST /api/workspaces) would spike memory and could stall the event loop. This is a local-only app so severity is medium, but a global express-rate-limit of 60 req/min from the loopback address would bound it with one dependency or ~10 lines of manual code."
+    ],
+    "code_quality_maintainability": [
+      "README.md:194 — Test count '127 assertions' is stale by 2. After the iter-3 sse-tests-and-cors-test cluster added two server tests, the total is 129 but the README was not updated. This erodes trust in the documentation and suggests the update discipline is not keeping pace with the test count.",
+      "server/agent-registry.js:166 — bare `catch {}` in loadAgentsFromDir. No comment explains why the error is intentionally swallowed here (vs. the intentional bare catch in pi-driver.js:#resolveModelSafe and #snapshot which have inline comments). Without a comment, a future maintainer cannot distinguish intentional swallow from a copy-paste oversight.",
+      "server/server.js:40-41 — explainRateMap and EXPLAIN_RATE_LIMIT are declared inside createApp() with const, meaning each app instance gets a fresh map. In normal use (one app per process) this is fine, but in tests that call createApp() multiple times, the rate-limit state does not persist between instantiations. This is correct behaviour but a comment would make the intent explicit."
+    ],
+    "operational_readiness": [
+      "README.md:194 — Test count stale (127 vs 129 actual). Maintenance discipline continues to lag test additions.",
+      ".github/workflows/ci.yml:21-22 — setup-node cache: 'npm' caches based on the root package-lock.json hash only. server/ has its own package-lock.json with heavy native dependencies (@mariozechner/pi-coding-agent); these are re-installed from the registry on every CI run that doesn't match the root lockfile hash. Adding a cache key that includes server/package-lock.json would cut CI install time on repetitive PRs.",
+      "No runbook entry for the explainRateMap scenario: if a user's session is rate-limited (429), there is no documented recovery path (wait 60s, or restart the backend to reset the map). The existing Troubleshooting section should be extended with this case."
+    ]
+  },
+  "prioritized_fixes": [
+    {
+      "rank": 1,
+      "category": "testing",
+      "problem": "The /explain rate-limit (server.js:228-239), the most recently added security feature, has zero test coverage. A tight renderer loop bypassing the limit would go undetected by the test suite.",
+      "suggested_fix": "Add a test in server/tests/server.test.js that (a) stubs the ANTHROPIC_API_KEY env var to trigger the 'No Anthropic API key configured' 503 branch so no real HTTP call is made, (b) calls POST /api/sessions/:id/user-inputs/:requestId/explain 11 times with the same session-id in a loop, (c) asserts the first 10 return 503 (no API key — valid non-rate-limit rejection) and the 11th returns 429 with a Retry-After header. Alternatively, inject a real session stub and mock fetch — the key assertion is that the 11th request within the 60s window gets 429.",
+      "files": ["server/tests/server.test.js"],
+      "expected_score_impact": { "testing": "+0.4", "security": "+0.1" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 2,
+      "category": "correctness_error_handling",
+      "problem": "server/server.js:372 and :376 — SSE cleanup on req.close and on the error-path use bare `catch {}`. An unsubscribe thunk that throws is completely silent. Iter-3 fixed the pi-driver closeSession catches but these two SSE route-level sites were not addressed.",
+      "suggested_fix": "Replace both `try { unsub?.(); } catch {}` with `try { unsub?.(); } catch (err) { logger.warn({ err, sessionId: req.params.id }, 'sse.unsub_failed'); }`. Two lines, no behaviour change — errors continue to be swallowed (cleanup path) but become visible in structured logs.",
+      "files": ["server/server.js"],
+      "expected_score_impact": { "correctness_error_handling": "+0.2", "observability": "+0.1" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 3,
+      "category": "correctness_error_handling",
+      "problem": "server/agent-registry.js:166 — loadAgentsFromDir uses bare `catch {}`. A filesystem error on the agents directory is silent and produces an empty agent list with no diagnostic. This was identified in iter-3 category_findings but never assigned to a cluster.",
+      "suggested_fix": "Replace `} catch {}` with `} catch (err) { logger.warn({ err, dir }, 'agent-registry.load_failed'); }`. Import logger at the top of the file (it is already available as `import { logger } from './logger.js'`). One line.",
+      "files": ["server/agent-registry.js"],
+      "expected_score_impact": { "correctness_error_handling": "+0.2", "observability": "+0.1", "code_quality_maintainability": "+0.1" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 4,
+      "category": "operational_readiness",
+      "problem": "README.md:194 says '127 assertions' but the suite now produces 129 (88 renderer + 41 server). Two tests were added in iter-3 (SSE connected-event + CORS rejection) but the README count was not updated.",
+      "suggested_fix": "Update README.md line 194: change '127 assertions' to '129 assertions'. Update the covered-paths description to mention the two new tests: SSE connected-event delivery and CORS origin rejection.",
+      "files": ["README.md"],
+      "expected_score_impact": { "operational_readiness": "+0.1", "code_quality_maintainability": "+0.1" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 5,
+      "category": "performance_scalability",
+      "problem": "server/server.js:41 — explainRateMap grows unboundedly. Every unique sessionId that calls /explain adds an entry that is never removed, even after the session is closed. Over weeks of operation the Map accumulates stale entries.",
+      "suggested_fix": "In the DELETE /api/sessions/:id handler (server.js:334-341), after `await driver.closeSession(req.params.id)` and before `res.json({ success: true })`, add `explainRateMap.delete(req.params.id)`. This requires moving explainRateMap to the outer createApp scope (it is already there at line 41). One line, purely additive.",
+      "files": ["server/server.js"],
+      "expected_score_impact": { "performance_scalability": "+0.3" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 6,
+      "category": "testing",
+      "problem": "searchSessions has observable behaviour (result cap at 50, snippet truncation at 240 chars, workspace-title matching) that is untested. A regression to the slice(0,50) added in iter-3 or the snippet logic would go undetected.",
+      "suggested_fix": "Add a unit test in server/tests/ (a new file server/tests/pi-driver.test.js or extend existing) that: (1) instantiates a PiDriver with a temp dir, (2) injects 5 stub sessions directly into driver.sessions with titles and history matching known queries, (3) calls driver.searchSessions('known query') and asserts result count, snippet length <= 240, and that results with matching workspace title are returned. No live SDK auth required — stubs match the shape used in test 8.",
+      "files": ["server/tests/server.test.js"],
+      "expected_score_impact": { "testing": "+0.3" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 7,
+      "category": "observability",
+      "problem": "server/server.js:571-574 — The direct-run startup block uses unstructured console.log for the startup banner (port, agentDir, workspace/model counts). All other server logs use the structured JSON logger. A log aggregator cannot parse these lines.",
+      "suggested_fix": "Replace the four console.log calls in the startup block (lines 571-574) with a single `logger.info({ port: PORT, agentDir: driver.agentDir, workspaces: driver.listWorkspaces().length, models: driver.listModels().length, available: driver.listModels().filter(m => m.available).length }, 'server.started')`. One structured log replaces four unstructured ones.",
+      "files": ["server/server.js"],
+      "expected_score_impact": { "observability": "+0.2" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 8,
+      "category": "operational_readiness",
+      "problem": ".github/workflows/ci.yml:22 — setup-node caches only the root package-lock.json. server/ has its own package-lock.json with heavy native dependencies (@mariozechner/pi-coding-agent). CI re-installs these on every run that has a root-lockfile cache miss.",
+      "suggested_fix": "Add a cache key that covers both lockfiles. In the setup-node step, add `cache-dependency-path: |\\n          package-lock.json\\n          server/package-lock.json`. This tells setup-node to invalidate the cache when either lockfile changes.",
+      "files": [".github/workflows/ci.yml"],
+      "expected_score_impact": { "operational_readiness": "+0.2" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 9,
+      "category": "security",
+      "problem": "renderer/renderer.js:3403-3404 — markdownToHtml returns raw unsanitized HTML if window.DOMPurify is falsy. The vendor file is bundled locally so this is very unlikely to be triggered in production, but the fallback path creates a theoretical XSS surface if vendor script load fails.",
+      "suggested_fix": "Change the fallback at line 3403-3404 from `return raw;` to `return window.DOMPurify ? window.DOMPurify.sanitize(raw, DOMPURIFY_CONFIG) : escapeHtml(text).replace(/\\n/g, '<br>');`. This ensures that if DOMPurify is absent, the renderer degrades to plain text rather than rendering potentially unsafe HTML.",
+      "files": ["renderer/renderer.js"],
+      "expected_score_impact": { "security": "+0.2" },
+      "changes_behaviour": false
+    }
+  ],
+  "clusters": [
+    {
+      "name": "server-catches-and-logging",
+      "fix_ranks": [2, 7],
+      "files": ["server/server.js"]
+    },
+    {
+      "name": "agent-registry-catch",
+      "fix_ranks": [3],
+      "files": ["server/agent-registry.js"]
+    },
+    {
+      "name": "explain-ratelimit-test-and-search-test",
+      "fix_ranks": [1, 6],
+      "files": ["server/tests/server.test.js"]
+    },
+    {
+      "name": "explain-ratemap-pruning",
+      "fix_ranks": [5],
+      "files": ["server/server.js"]
+    },
+    {
+      "name": "readme-and-ci-cache",
+      "fix_ranks": [4, 8],
+      "files": ["README.md", ".github/workflows/ci.yml"]
+    },
+    {
+      "name": "renderer-dompurify-fallback",
+      "fix_ranks": [9],
+      "files": ["renderer/renderer.js"]
+    }
+  ],
+  "regressions_vs_previous": [],
+  "claimed_but_unchanged": [],
+  "notes_to_fixer": "ALL 12 iter-3 fixes verified as landed: (1) CI ci.yml — confirmed; (2) Dependabot .github/dependabot.yml — confirmed, 3 ecosystems; (3) SSE cap MAX_SSE_SUBSCRIBERS=20 — confirmed pi-driver.js:24,741-742; (4) server.js SSE 503 on cap — confirmed server.js:378-379; (5) SSE subscribed/disconnected/setup_failed logs — confirmed server.js:367,371,375; (6) closeSession success log — confirmed pi-driver.js:733; (7) closeSession unsubscribe+dispose catches replaced with logger.warn — confirmed pi-driver.js:729-730; (8) searchSessions .slice(0,50) — confirmed pi-driver.js:716; (9) /explain rate limit 10/60s — confirmed server.js:40-41,231-239; (10) writeWorkspaceFile null-byte guard — confirmed pi-driver.js:224-225; (11) README 127 count — confirmed README.md:194 (but now stale again — actual count is 129 due to two more tests); (12) parent fan-out listener catch → logger.warn — confirmed pi-driver.js:861. TEST COUNT: tests now produce 129 total (88 renderer + 41 server), all green. CLUSTER CONFLICT WARNING: ranks 2 and 7 both touch server/server.js, and rank 5 also touches server/server.js. These are in separate clusters (server-catches-and-logging vs explain-ratemap-pruning). If running parallel fixers, coordinate edits to server/server.js — safer to run server-catches-and-logging first, then explain-ratemap-pruning. The explain-ratemap-pruning fix (rank 5) requires moving the explainRateMap delete call to the DELETE /api/sessions/:id handler at server.js:334-341; the explainRateMap is already in the createApp() outer scope so the delete is accessible there. BEHAVIOURAL NOTE: pi-driver.js:#snapshot bare catch {} (line 974) is intentional defensive coding for an SDK accessor that can throw — do not touch. The forkSession catch {} (line 399) is also intentional. Do not change either. The SSE unsub bare catches at server.js:372 and :376 are the new targets for rank 2.",
+  "tests_green_before_review": true,
+  "test_command_used": "npm test"
+}

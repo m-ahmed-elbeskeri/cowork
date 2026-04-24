@@ -87,10 +87,10 @@ let subagentsPanel = null;
 if (window.CoworkSubagentsPanel && dom.subagentsPanelMount) {
   subagentsPanel = new window.CoworkSubagentsPanel.SubagentsPanel({
     container: dom.subagentsPanelMount,
-    onAbort:      (id) => window.pi.abortSubagent(id).catch(() => {}),
-    onPause:      (id) => window.pi.pauseSubagent(id).catch(() => {}),
-    onResume:     (id) => window.pi.resumeSubagent(id).catch(() => {}),
-    onPrioritize: (id) => window.pi.prioritizeSubagent(id).catch(() => {})
+    onAbort:      (id) => window.pi.abortSubagent(id).catch(err => console.warn('[renderer] abortSubagent failed:', err && err.message ? err.message : err)),
+    onPause:      (id) => window.pi.pauseSubagent(id).catch(err => console.warn('[renderer] pauseSubagent failed:', err && err.message ? err.message : err)),
+    onResume:     (id) => window.pi.resumeSubagent(id).catch(err => console.warn('[renderer] resumeSubagent failed:', err && err.message ? err.message : err)),
+    onPrioritize: (id) => window.pi.prioritizeSubagent(id).catch(err => console.warn('[renderer] prioritizeSubagent failed:', err && err.message ? err.message : err))
   });
 }
 
@@ -2441,7 +2441,7 @@ function renderApprovalPanel() {
   // Fire auto-approvals asynchronously
   for (const { approval, decision } of autoApprovals) {
     if (state.activeSessionId) {
-      window.pi.respondToApproval(state.activeSessionId, approval.id, decision).catch(() => {});
+      window.pi.respondToApproval(state.activeSessionId, approval.id, decision).catch(err => console.warn('[renderer] respondToApproval failed:', err && err.message ? err.message : err));
     }
   }
 
@@ -3380,13 +3380,28 @@ function extractQueueText(value) {
   return stringifyForDisplay(value);
 }
 
+// SECURITY: DOMPurify sanitization options — forbid executable tags/attrs.
+const DOMPURIFY_CONFIG = {
+  FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form', 'input'],
+  FORBID_ATTR: ['onerror', 'onload', 'onmouseover', 'onclick', 'onfocus', 'onblur',
+                'onchange', 'onsubmit', 'onkeydown', 'onkeyup', 'onkeypress',
+                'onmouseenter', 'onmouseleave', 'onmousedown', 'onmouseup',
+                'onpointerdown', 'onpointerup'],
+  ALLOW_DATA_ATTR: false
+};
+
 function markdownToHtml(text, plain) {
   if (plain) {
     return `<p>${escapeHtml(text).replace(/\n/g, '<br>')}</p>`;
   }
 
   if (window.marked?.parse) {
-    return window.marked.parse(text, { breaks: true, gfm: true });
+    const raw = window.marked.parse(text, { breaks: true, gfm: true });
+    // Sanitize to prevent XSS from LLM-generated HTML in markdown output.
+    if (window.DOMPurify?.sanitize) {
+      return window.DOMPurify.sanitize(raw, DOMPURIFY_CONFIG);
+    }
+    return raw;
   }
 
   return `<p>${escapeHtml(text).replace(/\n/g, '<br>')}</p>`;

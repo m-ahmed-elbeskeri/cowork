@@ -1,0 +1,203 @@
+{
+  "iteration": 3,
+  "target_score": 9,
+  "overall_score": 6.9,
+  "category_scores": {
+    "correctness_error_handling": 7.0,
+    "security": 7.5,
+    "observability": 7.0,
+    "testing": 6.5,
+    "performance_scalability": 6.0,
+    "code_quality_maintainability": 7.0,
+    "operational_readiness": 7.0
+  },
+  "category_findings": {
+    "correctness_error_handling": [
+      "server/pi-driver.js:724-725 — r.unsubscribe?.() and r.session.dispose() in closeSession both have bare catch {} with no log. These are lower-risk than the abort() that now logs (line 723), but a dispose failure is still invisible. Two adjacent lines, trivial to add logger.warn.",
+      "server/pi-driver.js:965 — #snapshot bare catch {} around s.model access. If the SDK throws here the field silently disappears from every snapshot response; no diagnostic. logger.warn would surface SDK model-accessor failures.",
+      "server/agent-registry.js:166 — bare catch {} in agent-registry internals. Failure here causes listAgentTypes to return a partial/empty list with zero diagnostic output.",
+      "server/server.js:352,355 — SSE cleanup (unsub?.()) on req.close and error paths uses bare catch {}. Low-risk (cleanup only), but a listener unsubscribe failure is completely silent. Log at debug level minimum."
+    ],
+    "security": [
+      "server/server.js:37 — express.json({ limit: '20mb' }) with no rate limiting. A local-loopback attacker (malicious web page on same machine that passes CORS, or compromised renderer) can POST 20MB bodies at will. A simple per-IP rate limiter (e.g. express-rate-limit at 60 req/min) would bound this surface. For a local-only app this is medium severity.",
+      "server/pi-driver.js:222-233 — writeWorkspaceFile validates path traversal correctly but does not validate relativePath for null bytes (\\0). On Node < 22 on Windows, path.resolve strips null bytes silently; on some Node versions a null byte causes ENOENT. Defense-in-depth: check /\\0/.test(relativePath) and throw before resolve().",
+      "main.js:7 — CSP connect-src allows http://localhost:3001 hard-coded. If a user changes the server URL via preload.js:setServerUrl() to a different port (e.g. 4000), the CSP header will block the new port and the app silently breaks with no diagnostic. CSP should permit the range http://localhost:* or be dynamically injected at startup based on the configured port.",
+      "No rate limiting on the /explain endpoint (server/server.js:223-266) which makes outbound Anthropic API calls. A tight loop from the renderer can exhaust the user's Anthropic quota with no back-pressure from the server layer."
+    ],
+    "observability": [
+      "server/server.js:326-359 — The SSE /api/sessions/:id/events endpoint logs nothing on subscribe, disconnect, or error. There is no way to know from logs how many SSE clients are connected at any time, which is essential for diagnosing the unbounded sessionListeners Map. A logger.info at subscribe time and on req.close ('close') would cost nothing.",
+      "server/pi-driver.js:714-728 — closeSession logs nothing on success. The abort failure now logs (line 723), but a normal successful session close emits no observable event. A logger.info({ sessionId }, 'session.closed') would complete the lifecycle audit trail.",
+      "server/server.js:39-51 — /api/models GET handler logs nothing on either success or failure (only catches err.message and returns 500). A model-registry failure that returns 500 to the UI has no server-side trace to diagnose.",
+      "No request-ID or correlation-ID middleware. Concurrent 4xx errors from different renderer calls at the same timestamp cannot be correlated. A short req.id (nanoid or crypto.randomUUID() in a middleware that sets res.locals.reqId) would let oncall grep a specific failing request."
+    ],
+    "testing": [
+      "README.md:194 — Test count says '124 assertions' but the test suite currently produces 127 passes (88 renderer + 39 server). The count was updated iter 2 (from 50 to 124) but not re-updated after the 3 new server tests added in the same iteration. Minor but erodes trust in the docs.",
+      "server/pi-driver.js — createSession, sendUserMessage, searchSessions, forkSession, closeSession are untested at any layer without going through the full SDK auth. The DELETE stub approach used in test 8 is a valid pattern that could be extended to test searchSessions (inject stub sessions, call GET /api/search?q=..., assert results shape and scoring). Zero unit coverage on these core data paths.",
+      "server/tests/server.test.js — The SSE endpoint (GET /api/sessions/:id/events) has no test at all. It is the most operationally important path — it is the entire real-time communication channel — and nothing guards against regressions in subscription logic, replay, or heartbeat.",
+      "No test for the CORS origin rejection path. The CORS allowlist added in iter 2 is untested: there is no assertion that a request with Origin: https://evil.example gets a CORS rejection from the server. A test could add a fetch with an explicit Origin: header and assert the response is a CORS error.",
+      "tests/ renderer suite — 88 tests cover pure utility modules only. renderer/renderer.js at 5700+ lines has zero test coverage. Any refactor of renderMessages, renderApprovalPanel, or applyStreamingChunk has no regression safety net."
+    ],
+    "performance_scalability": [
+      "server/pi-driver.js:731-741 — subscribe() adds listeners to a Set with no cap. Multiple browser tabs (or reconnect storms after SSE drops) accumulate unbounded listeners per session in sessionListeners Map. A simple guard: if (set.size >= 20) throw new Error('Too many SSE subscribers for session') before set.add(listener). The SSE endpoint catches this and returns 503.",
+      "server/pi-driver.js:677-712 — searchSessions performs a full in-memory linear scan calling #sessionMessagesToText on every session's full message history per query. O(n × m) on the request path with no result limit. For a desktop app with tens of sessions this is benign today; add a result cap (e.g. first 20 matches) to prevent CPU spike if session count grows.",
+      "server/pi-driver.js:50 — sessions Map is never pruned for orphaned sessions (workspace deleted without explicit session close). Memory accumulates across the process lifetime. A cleanup pass in removeWorkspace() that calls closeSession() on every session belonging to that workspace would close the leak.",
+      "server/server.js:37 — express.json({ limit: '20mb' }) buffers the entire body before any route handler sees it. Combined with no rate limiting, a rapid series of 20MB POSTs to any route could spike memory."
+    ],
+    "code_quality_maintainability": [
+      "README.md:194 — Test count stale: says 124, actual is 127. The change-log from iter-2 testing-extension says 127 was the post-fix count, but README was only updated to 124 in the readme cluster fix.",
+      "server/package.json — @mariozechner/pi-coding-agent: ^0.68.1 uses a caret range on a sub-1.0 package where any minor bump is SemVer-allowed to be breaking. No Renovate/Dependabot config means updates are purely manual. Lock to an exact version or add automated PR creation.",
+      "No Renovate or Dependabot config. @anthropic-ai/claude-agent-sdk (^0.2.7) and @mariozechner/pi-coding-agent (^0.68.1) are both pre-1.0 packages that can have breaking changes on minor bumps with no automated notice.",
+      "server/server.js:23-36 — CORS origin regex is embedded as a raw regex literal inside the middleware callback with no named constant and no comment explaining why each case is needed. This is tested-in-place logic that a future maintainer might edit without understanding the Electron file:// origin rule.",
+      "server/pi-driver.js:852 — for-listener-loop bare catch {} when emitting to parent listeners. If a parent SSE listener throws the error is swallowed silently; add logger.warn to make this observable."
+    ],
+    "operational_readiness": [
+      "README.md:194 — Test count stale (124 vs 127 actual). A minor signal that the README maintenance discipline is weak.",
+      "No electron-builder or packaging configuration. The README describes how to run in dev mode (npm start) but has no documentation on how to build a distributable installer for macOS/Windows/Linux. For a desktop app this is an operational gap — a new maintainer cannot produce a release without reverse-engineering the missing config.",
+      "No Renovate/Dependabot config. Dependency updates require a human to notice, test, and commit. Two pre-1.0 packages (claude-agent-sdk, pi-coding-agent) with active development histories are most at risk.",
+      "CI workflow (.github/workflows/ci.yml) has no caching for the server/ node_modules beyond the root npm cache: setup-node@v4 caches only the root lockfile hash. server/ has its own package-lock.json with heavy native deps (@mariozechner packages); every CI run re-installs them from scratch. Add cache: npm with a manual key that includes server/package-lock.json to cut CI time on repetitive PRs.",
+      "No runbook for common operational failures beyond the Troubleshooting section added in iter 2. The Troubleshooting section is adequate for a desktop app. Missing: what to do if the subagent queue fills (MAX_QUEUE_LENGTH=50 now throws, but there is no documented recovery path — the user needs to restart the session or the backend)."
+    ]
+  },
+  "prioritized_fixes": [
+    {
+      "rank": 1,
+      "category": "testing",
+      "problem": "SSE endpoint (GET /api/sessions/:id/events) has zero test coverage. It is the core real-time communication channel and any regression in subscription, replay, or heartbeat logic is undetectable.",
+      "suggested_fix": "Add a test in server/tests/server.test.js that: (1) creates a stub session record in driver.sessions, (2) opens an EventSource (or raw fetch with stream parsing) to /api/sessions/:id/events, (3) asserts the first 'connected' event arrives with the correct sessionId, (4) closes the connection. Use the same stub-injection pattern established in test 8 for the session record. node:test + native fetch with ReadableStream works without extra deps.",
+      "files": ["server/tests/server.test.js"],
+      "expected_score_impact": { "testing": "+0.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 2,
+      "category": "testing",
+      "problem": "CORS rejection path is untested. The allowlist added in iter 2 is exercised by zero tests — a misconfigured regex change would silently ship.",
+      "suggested_fix": "Add a test in server/tests/server.test.js that sends a GET /api/health with an explicit Origin: https://evil.example.com header and asserts the response has a 4xx status or a missing Access-Control-Allow-Origin header (CORS rejection). Use the existing api() helper with a headers override: `fetch(url, { headers: { Origin: 'https://evil.example.com' } })`.",
+      "files": ["server/tests/server.test.js"],
+      "expected_score_impact": { "testing": "+0.3", "security": "+0.3" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 3,
+      "category": "performance_scalability",
+      "problem": "server/pi-driver.js:734-735 — subscribe() has no per-session listener cap. Multi-tab opens or reconnect storms accumulate unbounded listeners in sessionListeners Map, risking OOM on SSE-heavy usage.",
+      "suggested_fix": "In subscribe() (pi-driver.js:731), add before set.add(listener): `const MAX_SSE_SUBSCRIBERS = 20; if (set.size >= MAX_SSE_SUBSCRIBERS) throw new Error('Too many SSE subscribers for session ' + sessionId + ' (limit: ' + MAX_SSE_SUBSCRIBERS + ')');`. The SSE route in server.js already catches from subscribe() and returns 404/500 — change the catch to return 503 with a clear message for this specific error.",
+      "files": ["server/pi-driver.js", "server/server.js"],
+      "expected_score_impact": { "performance_scalability": "+0.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 4,
+      "category": "observability",
+      "problem": "SSE subscribe and disconnect events are not logged. No way to know from logs how many clients are connected or when they drop — essential for diagnosing the sessionListeners Map and SSE reliability.",
+      "suggested_fix": "In server/server.js GET /api/sessions/:id/events: add logger.info({ sessionId: req.params.id }, 'sse.subscribed') after unsub is assigned (line ~349). In the req.on('close') handler: add logger.info({ sessionId: req.params.id }, 'sse.client_disconnected'). In the outer catch: add logger.error({ err, sessionId: req.params.id }, 'sse.setup_failed').",
+      "files": ["server/server.js"],
+      "expected_score_impact": { "observability": "+0.4" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 5,
+      "category": "observability",
+      "problem": "server/pi-driver.js:714 — closeSession emits no log on success. Lifecycle audit trail is incomplete: abort failures log, but normal close is invisible.",
+      "suggested_fix": "Add logger.info({ sessionId }, 'session.closed') at the end of closeSession(), after this.sessionListeners.delete(sessionId) (line 727). One line.",
+      "files": ["server/pi-driver.js"],
+      "expected_score_impact": { "observability": "+0.2" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 6,
+      "category": "correctness_error_handling",
+      "problem": "server/pi-driver.js:724-725 — r.unsubscribe?.() and r.session.dispose() in closeSession use bare catch {} with no log. Cleanup failures are invisible.",
+      "suggested_fix": "Replace `try { r.unsubscribe?.(); } catch {}` with `try { r.unsubscribe?.(); } catch (err) { logger.warn({ err, sessionId }, 'session.unsubscribe_failed'); }`. Replace `try { r.session.dispose(); } catch {}` with `try { r.session.dispose(); } catch (err) { logger.warn({ err, sessionId }, 'session.dispose_failed'); }`.",
+      "files": ["server/pi-driver.js"],
+      "expected_score_impact": { "correctness_error_handling": "+0.2", "observability": "+0.1" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 7,
+      "category": "performance_scalability",
+      "problem": "server/pi-driver.js:677-712 — searchSessions is O(n × m) with no result cap. Scores well for a desktop with <50 sessions but has no guard as session count grows.",
+      "suggested_fix": "After the .filter(Boolean) at line 711, add .slice(0, 50) to cap results at 50 matches. This is a read-only addition that does not change the shape of existing results for any reasonable session count.",
+      "files": ["server/pi-driver.js"],
+      "expected_score_impact": { "performance_scalability": "+0.3" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 8,
+      "category": "operational_readiness",
+      "problem": "README.md:194 — Test count says '124 assertions' but the suite produces 127 (88 renderer + 39 server). Three tests were added in iter-2 testing-extension cluster but README update only reached 124.",
+      "suggested_fix": "Update README.md line 194: change '124 assertions' to '127 assertions'. Also update the covered-paths description to mention the three new HTTP-layer session tests.",
+      "files": ["README.md"],
+      "expected_score_impact": { "operational_readiness": "+0.1", "code_quality_maintainability": "+0.1" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 9,
+      "category": "security",
+      "problem": "server/server.js:223-266 — /explain endpoint makes outbound Anthropic API calls with no per-session or per-IP rate limit. A tight renderer loop can exhaust the user's Anthropic quota with no back-pressure.",
+      "suggested_fix": "Add a simple in-memory rate limiter using a Map<sessionId, {count, windowStart}>. At the top of the /explain handler, check if the session has made more than N calls (e.g. 10) in the last 60 seconds; if so, return 429 Too Many Requests with a Retry-After header. No external dep required.",
+      "files": ["server/server.js"],
+      "expected_score_impact": { "security": "+0.3" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 10,
+      "category": "operational_readiness",
+      "problem": "No Renovate or Dependabot config. @anthropic-ai/claude-agent-sdk (^0.2.7) and @mariozechner/pi-coding-agent (^0.68.1) are pre-1.0 packages with active histories — breaking minor bumps arrive with no automated notice.",
+      "suggested_fix": "Add .github/dependabot.yml: configure two package-ecosystem entries (npm at / and npm at /server), weekly schedule, open PRs targeting master. Dependabot is free for public repos and requires only the config file.",
+      "files": [".github/dependabot.yml"],
+      "expected_score_impact": { "operational_readiness": "+0.3", "code_quality_maintainability": "+0.2" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 11,
+      "category": "code_quality_maintainability",
+      "problem": "server/pi-driver.js:852 — Listener fan-out loop uses bare catch {} when emitting to parent SSE listeners. A throwing listener silently drops without any trace.",
+      "suggested_fix": "Replace `try { l(parentWrapped); } catch {}` with `try { l(parentWrapped); } catch (err) { logger.warn({ err, sessionId: record.parentSessionId }, 'sse.parent_listener_throw'); }`.",
+      "files": ["server/pi-driver.js"],
+      "expected_score_impact": { "code_quality_maintainability": "+0.1", "observability": "+0.1" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 12,
+      "category": "security",
+      "problem": "server/pi-driver.js:222 — writeWorkspaceFile does not reject null bytes in relativePath. On some Node/OS combinations a null byte in a path can bypass the startsWith prefix check or cause unexpected ENOENT.",
+      "suggested_fix": "Add at the top of writeWorkspaceFile, before resolve(): `if (typeof relativePath !== 'string' || relativePath.includes('\\0')) throw new Error('Invalid relativePath: null bytes not allowed');`.",
+      "files": ["server/pi-driver.js"],
+      "expected_score_impact": { "security": "+0.1" },
+      "changes_behaviour": false
+    }
+  ],
+  "clusters": [
+    {
+      "name": "sse-tests-and-cors-test",
+      "fix_ranks": [1, 2],
+      "files": ["server/tests/server.test.js"]
+    },
+    {
+      "name": "sse-subscriber-cap-and-logging",
+      "fix_ranks": [3, 4],
+      "files": ["server/pi-driver.js", "server/server.js"]
+    },
+    {
+      "name": "pi-driver-cleanup-logging",
+      "fix_ranks": [5, 6, 11, 12],
+      "files": ["server/pi-driver.js"]
+    },
+    {
+      "name": "search-limit-and-explain-ratelimit",
+      "fix_ranks": [7, 9],
+      "files": ["server/pi-driver.js", "server/server.js"]
+    },
+    {
+      "name": "readme-and-dependabot",
+      "fix_ranks": [8, 10],
+      "files": ["README.md", ".github/dependabot.yml"]
+    }
+  ],
+  "regressions_vs_previous": [],
+  "claimed_but_unchanged": [],
+  "notes_to_fixer": "ALL 12 iter-2 fixes verified as landed: (1) CI .github/workflows/ci.yml — confirmed; (2) preload.js AbortSignal.timeout(30_000) — confirmed line 26; (3) main.js safeOpenExternal — confirmed lines 18-29; (4) gracefulShutdown killTimer 5000ms — confirmed lines 555-559; (5) main.js uncaughtException/unhandledRejection — confirmed lines 11-16; (6) discoverSkills logger.warn both catch blocks — confirmed lines 519-524; (7) closeSession abort logger.warn — confirmed line 723; (8) CORS origin allowlist — confirmed lines 23-36; (9) README setup.sh replaced — confirmed line 72; (10) subagent queue MAX_QUEUE_LENGTH=50 — confirmed lines 4,119-122; (11) renderer.js 5 console.warn replacements — confirmed lines 90-93,2444; (12) electron-reload pinned exactly 2.0.0-alpha.1 — confirmed. TEST COUNT NOTE: server test suite currently outputs 39 passes (not 36 as the iter-2 changes-ci-pipeline.md claimed). Root test suite outputs 88 renderer + 39 server = 127 total, all green. CI workflow at .github/workflows/ci.yml:32 runs npm test from root which triggers both suites — confirmed working. BEHAVIOURAL NOTE: The requestUserInput infinite Promise on timeoutMs=0 is intentional design (documented in iter-2 notes_to_fixer). Do NOT add a hard timeout that auto-resolves user prompts. The server/pi-driver.js:965 bare catch {} in #snapshot around s.model is intentional defensive coding for an SDK accessor that can throw — adding logger.debug there is fine but do not rethrow. CLUSTER OVERLAP WARNING: Ranks 3 (SSE cap, touches pi-driver.js AND server.js) and 9 (explain rate limit, touches server.js only) both touch server/server.js. These are in separate clusters (sse-subscriber-cap-and-logging vs search-limit-and-explain-ratelimit) — if running fixers in parallel, co-ordinate on server.js edits to avoid conflicts. Safer to run sse-subscriber-cap-and-logging first, then search-limit-and-explain-ratelimit.",
+  "tests_green_before_review": true,
+  "test_command_used": "npm test"
+}

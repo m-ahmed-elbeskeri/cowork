@@ -1,0 +1,217 @@
+{
+  "iteration": 2,
+  "target_score": 9,
+  "overall_score": 6.1,
+  "category_scores": {
+    "correctness_error_handling": 6.5,
+    "security": 6.5,
+    "observability": 6.0,
+    "testing": 6.0,
+    "performance_scalability": 5.5,
+    "code_quality_maintainability": 6.5,
+    "operational_readiness": 5.5
+  },
+  "category_findings": {
+    "correctness_error_handling": [
+      "preload.js:21 — jsonFetch calls fetch() with no timeout option. Every API call from the renderer (listSessions, sendMessage, createSession, etc.) can hang forever if the backend stalls. The renderer UI freezes with no recovery path.",
+      "server/pi-driver.js:613-658 — requestUserInput creates a Promise with no absolute deadline when timeoutMs=0. If neither the SDK abort signal fires nor the client sends an answer, the Promise leaks for the lifetime of the process, keeping the session record and all its pending-input state alive.",
+      "server/pi-driver.js:723 — closeSession calls `try { await r.session.abort(); } catch {}` with a bare empty catch that still has no log. The logger is now imported; this should use logger.warn at minimum. Silent abort failures during shutdown are invisible.",
+      "server/server.js:499-509 — discoverSkills inner catch (line ~499) and outer catch (line ~508) are both bare `catch {}` with no log, no metric. A permissions error on .claude/skills/ produces an empty skills list with no diagnostic.",
+      "main.js — No process.on('uncaughtException') or process.on('unhandledRejection') in the Electron main process. An unhandled rejection in any app.on/BrowserWindow lifecycle callback crashes Electron silently with only the OS default crash dump.",
+      "server/server.js:536 — gracefulShutdown calls server.close() but sets no shutdown deadline. SSE clients that do not disconnect voluntarily block server.close() indefinitely, causing the process to hang on SIGTERM/SIGINT without ever exiting."
+    ],
+    "security": [
+      "server/server.js:23 — app.use(cors()) with no options allows any origin. Combined with no authentication on any route, any web page open in a Chromium browser on the same machine can POST /api/workspaces or DELETE /api/workspaces/:id. A minimal localhost-only origin check closes this.",
+      "main.js:67-69 — setWindowOpenHandler calls shell.openExternal(url) with no protocol allowlist check. A window.open('javascript:...') or window.open('file:///...') in the renderer's webContents bypasses the preload.js openExternal wrapper and reaches the main-process shell API directly.",
+      "main.js:71-77 — will-navigate calls shell.openExternal(url) for all non-file:// navigations with no protocol validation. A redirect triggered by LLM-injected content could call shell.openExternal with an arbitrary URL scheme.",
+      "renderer/renderer.js:3403-3404 — DOMPurify fallback path returns raw marked output when window.DOMPurify is undefined. The vendored script makes this unlikely, but if the script fails to parse (disk corruption, Windows path issue), the fallback returns unsanitized HTML with no error log.",
+      "renderer/renderer.js:90-93, 2444 — Five .catch(() => {}) calls on security-relevant IPC operations (abortSubagent, respondToApproval) silently discard errors. A failed abort that the UI treats as successful leaves the session in an unknown state.",
+      "server/server.js:357 — discoverSkills returns entry.name (directory name) as slug with no sanitization. On some platforms, directory names can contain characters that are meaningful in URL contexts."
+    ],
+    "observability": [
+      "server/logger.js:37-43 — The structured logger is wired at 8 callsites but there is no request-ID or correlation-ID middleware. Concurrent session errors at similar timestamps are differentiable only by sessionId (which is logged where available), but the /explain endpoint (server.js:248-251) logs nothing on success and only err.message with no sessionId or requestId context on failure.",
+      "main.js — Electron main process has zero error handlers. process.on('uncaughtException') and process.on('unhandledRejection') are absent. A crash in the CSP injection hook (main.js:89) or app lifecycle callbacks produces only an OS crash dump with no structured output.",
+      "server/server.js:313-345 — The SSE /api/sessions/:id/events endpoint logs nothing on subscribe, on client disconnect, or on error. There is no way to know from logs how many SSE clients are connected or when they disconnect — essential for diagnosing the unbounded sessionListeners Map.",
+      "server/pi-driver.js:715-728 — closeSession logs nothing when a session closes. It performs abort, unsubscribe, and dispose but none of these lifecycle steps are observable from logs. A logger.info({ sessionId }, 'session.closed') would cost nothing.",
+      "server/server.js:499-509 — discoverSkills bare catch{} swallows all errors silently. A skills directory permissions error is completely invisible in logs."
+    ],
+    "testing": [
+      "No CI configuration (.github/workflows/, .circleci/, etc.) exists. Tests are still only a local safety net — not run on PRs automatically. This is unchanged from iter 1.",
+      "server/tests/server.test.js — The 5 integration tests cover GET /health, POST /workspaces, GET /sessions, POST /sessions/:id/message error path, and DELETE /workspaces/:id. All routes that invoke the underlying SDK (createSession, sendUserMessage, respondToApproval, forkSession, compact, abort) are untested at the HTTP layer.",
+      "server/pi-driver.js — The core driver methods (createSession, forkSession, sendUserMessage, searchSessions, closeSession) have zero unit or integration test coverage. These are the highest-complexity, highest-failure-risk code paths.",
+      "renderer/renderer.js — At 5700+ lines, the main UI state machine (renderMessages, renderApprovalPanel, renderProjects, applyStreamingChunk) has zero tests. Any refactor has no regression safety net.",
+      "server/tests/server.test.js — No test exercises the PATCH /api/sessions/:id title-validation branch (which throws if title is missing), nor GET /api/sessions/:id with an unknown ID, nor DELETE /api/sessions/:id success path.",
+      "tests/ — All 6 renderer test files cover pure utility modules (fuzzy, markdown-export, shortcuts, minimap, edit-regenerate, artifacts). None test the renderer event loop or DOM rendering paths."
+    ],
+    "performance_scalability": [
+      "server/pi-driver.js:683-711 — searchSessions performs a full in-memory linear scan calling #sessionMessagesToText on every session's full message list per query. O(n * m) on the request path with no result limit, no debounce, no index. Unchanged from iter 1.",
+      "server/server.js:313-345 — The SSE /api/sessions/:id/events endpoint has no per-session subscriber limit. Multiple tabs that never close cleanly accumulate unbounded listeners in the sessionListeners Map. Unchanged from iter 1.",
+      "server/subagent-manager.js:118 — The background queue (this.queue) has no length limit. A parent session that spawns subagents faster than they complete grows this array without bound.",
+      "server/server.js:24 — express.json({ limit: '20mb' }) allows 20MB request bodies with no rate limiting. A renderer bug or a page running on localhost can POST 20MB payloads repeatedly.",
+      "server/pi-driver.js:22 — sessions Map is never pruned for orphaned sessions (workspace deleted without explicit session close). Orphaned sessions accumulate 500 history events each in memory indefinitely."
+    ],
+    "code_quality_maintainability": [
+      "server/server.js:477-509 — parseSkillFrontmatter and discoverSkills are defined after the closing brace of createApp() at line 472 but are called from inside it. This works due to JS function hoisting but is confusing to readers who scan top-to-bottom.",
+      "renderer/renderer.js:90-93 and :2444 — Five .catch(() => {}) calls remain on subagent control and approval operations. Silent discard of IPC errors makes the renderer state machine harder to reason about.",
+      "README.md:193 — Tests section says '50 assertions' but there are now 124. README.md:70 references `./setup.sh` which does not exist in the repo.",
+      "package.json:27 — `electron-reload: ^2.0.0-alpha.1` is a pre-release alpha devDependency. If this alpha is yanked from npm, all developer installs fail silently.",
+      "No Renovate or Dependabot configuration. @anthropic-ai/claude-agent-sdk is pre-1.0 (^0.2.7) and can have breaking minor changes with no automated alert.",
+      "server/server.js:23 — CORS policy is hard-coded inside createApp() with no configuration injection point. Tests cannot override it to test rejection behaviour."
+    ],
+    "operational_readiness": [
+      "No CI/CD pipeline. No .github/workflows/ or equivalent. Tests are not run on PRs. Regressions ship silently. Unchanged from iter 1.",
+      "README.md:70 — Quick Start references `./setup.sh` which does not exist in the repository. A new developer hits a command-not-found error on step 1 of setup.",
+      "README.md — No Deployment section, no runbook, no documented failure modes. Common issues ('API key missing', 'backend port in use', 'SSE stream drops') have no documented resolution.",
+      "server/server.js:536 — gracefulShutdown sets no shutdown deadline. SSE connections that do not close voluntarily block process exit indefinitely under SIGTERM/SIGINT.",
+      "main.js — No lifecycle management for the Express backend. The Electron window opens with no guarantee the backend is reachable. No health poll before showing UI. No cleanup on window close.",
+      "No Renovate/Dependabot config. Dependency updates are entirely manual; the @anthropic-ai/claude-agent-sdk pre-1.0 package can break on minor version bumps with no automated notice."
+    ]
+  },
+  "prioritized_fixes": [
+    {
+      "rank": 1,
+      "category": "operational_readiness",
+      "problem": "No CI pipeline exists. Tests are not run on PRs. Any regression merges silently.",
+      "suggested_fix": "Add .github/workflows/ci.yml that runs `npm test` on push and pull_request for Node 20. One job: actions/checkout, npm ci (root), npm ci (server/), npm test. No secrets required — tests use an OS temp directory.",
+      "files": [".github/workflows/ci.yml"],
+      "expected_score_impact": { "operational_readiness": "+1.5", "testing": "+0.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 2,
+      "category": "correctness_error_handling",
+      "problem": "preload.js:21 — jsonFetch has no timeout. Every renderer API call hangs forever if the backend stalls, freezing the Electron UI with no recovery.",
+      "suggested_fix": "Add `signal: AbortSignal.timeout(30_000)` inside the fetch() options object in jsonFetch. In the error-handling path, detect `err.name === 'TimeoutError'` and rethrow with message 'Request timed out' so the UI can surface it.",
+      "files": ["preload.js"],
+      "expected_score_impact": { "correctness_error_handling": "+0.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 3,
+      "category": "security",
+      "problem": "main.js:67-77 — setWindowOpenHandler and will-navigate call shell.openExternal(url) with no protocol validation, bypassing the preload.js allowlist. LLM-injected window.open() or navigation redirects can invoke arbitrary URL schemes via the main process.",
+      "suggested_fix": "Add a module-level `function safeOpenExternal(url) { try { const p = new URL(url).protocol; if (!['https:','http:','mailto:'].includes(p)) return; shell.openExternal(url); } catch {} }` in main.js. Use safeOpenExternal in both setWindowOpenHandler and will-navigate instead of shell.openExternal.",
+      "files": ["main.js"],
+      "expected_score_impact": { "security": "+0.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 4,
+      "category": "correctness_error_handling",
+      "problem": "server/server.js:536 — gracefulShutdown has no shutdown deadline. Active SSE connections block server.close() indefinitely, causing the process to hang forever on SIGTERM.",
+      "suggested_fix": "After `server.close(...)`, add: `const killTimer = setTimeout(() => process.exit(1), 5000); killTimer.unref();`. This forces exit within 5s whether or not SSE clients disconnect — the standard Node production shutdown pattern.",
+      "files": ["server/server.js"],
+      "expected_score_impact": { "correctness_error_handling": "+0.3", "operational_readiness": "+0.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 5,
+      "category": "observability",
+      "problem": "main.js — No process.on('uncaughtException') or process.on('unhandledRejection') handlers. Crashes in Electron main-process callbacks (CSP hook, app lifecycle) produce only OS crash dumps with no structured context.",
+      "suggested_fix": "Add at the top of main.js (before app.on('ready')): `process.on('uncaughtException', (err) => console.error('[main] uncaughtException', err)); process.on('unhandledRejection', (reason) => console.error('[main] unhandledRejection', reason));`",
+      "files": ["main.js"],
+      "expected_score_impact": { "observability": "+0.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 6,
+      "category": "observability",
+      "problem": "server/server.js:499-509 discoverSkills bare catch{} blocks and server/pi-driver.js:723 closeSession abort bare catch{} both swallow errors silently with no log.",
+      "suggested_fix": "In discoverSkills (server.js): replace both bare `catch {}` with `catch(err) { logger.warn({ err, dir }, 'skills.discover_failed'); }`. In closeSession (pi-driver.js): replace `try { await r.session.abort(); } catch {}` with `try { await r.session.abort(); } catch (err) { logger.warn({ err, sessionId }, 'session.abort_failed'); }`.",
+      "files": ["server/server.js", "server/pi-driver.js"],
+      "expected_score_impact": { "observability": "+0.5", "correctness_error_handling": "+0.2" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 7,
+      "category": "testing",
+      "problem": "server/tests/server.test.js covers only 5 happy-path routes. Validation branches (PATCH /sessions/:id with no title → 400), GET /sessions/:id with unknown id → 404, and DELETE /sessions/:id are uncovered.",
+      "suggested_fix": "Add 3 new tests to the existing server.test.js using the same real-PiDriver harness: (1) PATCH /api/sessions/:id with empty title asserts 400 + error body; (2) GET /api/sessions/nonexistent-id asserts 404 + error body; (3) DELETE /api/sessions/:id — create a session via the driver, then DELETE it via HTTP, assert 200 + { success: true }. No mocks.",
+      "files": ["server/tests/server.test.js"],
+      "expected_score_impact": { "testing": "+0.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 8,
+      "category": "security",
+      "problem": "server/server.js:23 — cors() with no options allows any origin. Any web page on the local machine can call state-mutating endpoints (DELETE workspace, send message).",
+      "suggested_fix": "Replace `app.use(cors())` with `app.use(cors({ origin: (origin, cb) => { if (!origin || /^(file:|null$|http:\\/\\/localhost(:\\d+)?$)/.test(origin)) cb(null, true); else cb(new Error('CORS: origin not allowed')); } }))`. Electron renderer fetches from file:// have no Origin header, so `!origin` passes them through.",
+      "files": ["server/server.js"],
+      "expected_score_impact": { "security": "+0.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 9,
+      "category": "operational_readiness",
+      "problem": "README.md:70 references `./setup.sh` which does not exist. README also says '50 assertions' (now 124) and has no troubleshooting or deployment section.",
+      "suggested_fix": "Replace `./setup.sh` with explicit commands: `npm install` then `cd server && npm install`. Update test count to 124. Add a 'Troubleshooting' section with: 'Backend not starting — check ANTHROPIC_API_KEY in .env and that PORT 3001 is free', 'SSE drops — restart both processes', 'No models listed — verify at least one provider key is set'.",
+      "files": ["README.md"],
+      "expected_score_impact": { "operational_readiness": "+0.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 10,
+      "category": "performance_scalability",
+      "problem": "server/subagent-manager.js:118 — the background queue (this.queue array) has no length limit. A single session that spawns subagents faster than they complete grows this array without bound.",
+      "suggested_fix": "Add `const MAX_QUEUE_LENGTH = 50;` at module scope. In _enqueue(), add: `if (this.queue.length >= MAX_QUEUE_LENGTH) throw new Error('Subagent queue full (limit: ' + MAX_QUEUE_LENGTH + ') — too many pending background agents');` before the push. Happy path (queue < 50) is unchanged.",
+      "files": ["server/subagent-manager.js"],
+      "expected_score_impact": { "performance_scalability": "+0.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 11,
+      "category": "code_quality_maintainability",
+      "problem": "renderer/renderer.js:90-93 and :2444 — Five .catch(() => {}) calls silently discard IPC errors on subagent control and approval operations, making UI desync from server state undetectable.",
+      "suggested_fix": "Replace each `.catch(() => {})` with `.catch(err => console.warn('[renderer] fire-and-forget failed:', err.message))`. Fire-and-forget semantic (no await, no rethrow) is preserved — only a warning is added.",
+      "files": ["renderer/renderer.js"],
+      "expected_score_impact": { "code_quality_maintainability": "+0.3", "observability": "+0.2" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 12,
+      "category": "code_quality_maintainability",
+      "problem": "package.json:27 — `electron-reload: ^2.0.0-alpha.1` is a pre-release alpha devDependency. If yanked from npm, all developer installs fail.",
+      "suggested_fix": "Inspect package-lock.json for the resolved electron-reload version. If it resolves to 2.x alpha, pin to the exact version with a comment explaining why (`// alpha needed for Electron 39 compat`). If 1.x stable is compatible, downgrade to `^1.5.0`.",
+      "files": ["package.json"],
+      "expected_score_impact": { "code_quality_maintainability": "+0.2" },
+      "changes_behaviour": false
+    }
+  ],
+  "clusters": [
+    {
+      "name": "ci-pipeline",
+      "fix_ranks": [1],
+      "files": [".github/workflows/ci.yml"]
+    },
+    {
+      "name": "preload-timeout-and-main-hardening",
+      "fix_ranks": [2, 3, 5],
+      "files": ["preload.js", "main.js"]
+    },
+    {
+      "name": "server-shutdown-cors-logging",
+      "fix_ranks": [4, 6, 8],
+      "files": ["server/server.js", "server/pi-driver.js"]
+    },
+    {
+      "name": "testing-server-extension",
+      "fix_ranks": [7],
+      "files": ["server/tests/server.test.js"]
+    },
+    {
+      "name": "readme-and-subagent-queue",
+      "fix_ranks": [9, 10],
+      "files": ["README.md", "server/subagent-manager.js"]
+    },
+    {
+      "name": "renderer-silent-catches-and-deps",
+      "fix_ranks": [11, 12],
+      "files": ["renderer/renderer.js", "package.json"]
+    }
+  ],
+  "regressions_vs_previous": [],
+  "claimed_but_unchanged": [],
+  "notes_to_fixer": "ALL 14 iter-1 fixes verified as landed in current code: (1) listAgents import — pi-driver.js:17 confirmed; (2) AbortSignal.timeout on /explain — server.js:242 confirmed; (3) try/catch on DELETE /workspaces/:id — server.js:88-94 confirmed; (4) try/catch on DELETE /sessions/:id — server.js:303-309 confirmed; (5) SIGTERM handler — server.js:539-540 confirmed; (6) .env.example completeness — all 5 vars present with comments confirmed; (7) structured logger — logger.js new file confirmed, 8 callsites replaced confirmed; (8) /api/health readiness checks — server.js:425-469 confirmed; (9) marked vendored — renderer/vendor/marked.min.js + index.html:10 confirmed; (10) DOMPurify vendored + markdownToHtml wired — renderer.js:3401-3403 confirmed; (11) CSP meta tag — index.html:7 confirmed; (12) CSP header via webRequest — main.js:89-96 confirmed; (13) preload openExternal allowlist — preload.js:233-250 confirmed; (14) preload openPath validation — preload.js:210-231 confirmed; (15) @opencode-ai/sdk pinned ^1.1.23 — package.json:19 confirmed; (16) readFileSync static import — agent-registry.js:2 confirmed. CORS fix (rank 8): Electron renderer fetches have no Origin header (file:// context), so the `!origin` guard passes them through. Fixer should test by running npm test after applying — the existing integration tests call the server from 127.0.0.1 which the regex allows. BEHAVIOURAL NOTE: The requestUserInput leak (pi-driver.js:613-658, timeoutMs=0 path) is a potential resource leak but NOT a logic bug — the Promise is intentionally designed to wait for client input indefinitely. Do not add a hard timeout that would auto-resolve user prompts. This is noted here for user awareness only and is NOT in prioritized_fixes.",
+  "tests_green_before_review": true,
+  "test_command_used": "npm test"
+}

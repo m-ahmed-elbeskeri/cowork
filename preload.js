@@ -1,4 +1,5 @@
 const { contextBridge, shell } = require('electron');
+const path = require('path');
 
 const DEFAULT_SERVER_URL = 'http://localhost:3001';
 let currentServerUrl = DEFAULT_SERVER_URL;
@@ -16,11 +17,22 @@ function normalizeServerUrl(url) {
   return withProtocol.replace(/\/+$/, '');
 }
 
+const FETCH_TIMEOUT_MS = 30_000;
+
 async function jsonFetch(path, opts = {}) {
-  const response = await fetch(`${currentServerUrl}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...opts
-  });
+  let response;
+  try {
+    response = await fetch(`${currentServerUrl}${path}`, {
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      headers: { 'Content-Type': 'application/json' },
+      ...opts
+    });
+  } catch (err) {
+    if (err.name === 'TimeoutError' || err.name === 'AbortError') {
+      throw new Error(`Request timed out after ${FETCH_TIMEOUT_MS / 1000}s: ${path}`);
+    }
+    throw err;
+  }
 
   if (!response.ok) {
     let message;
@@ -206,8 +218,48 @@ const api = {
   prioritizeSubagent: (id) =>
     jsonFetch(`/api/subagents/${id}/prioritize`, { method: 'POST' }),
 
-  openPath: (filePath) => shell.openPath(filePath),
-  openExternal: (url) => shell.openExternal(url)
+  openPath: (filePath) => {
+    if (typeof filePath !== 'string') {
+      throw new Error('openPath: filePath must be a string');
+    }
+    // Block anything that looks like a URL (e.g. file://, http://, javascript://)
+    if (/^[a-zA-Z][a-zA-Z0-9+\-.]*:\/\//i.test(filePath)) {
+      throw new Error(`openPath: refusing URL-shaped argument: ${filePath}`);
+    }
+    // Must be an absolute path
+    if (!path.isAbsolute(filePath)) {
+      throw new Error(`openPath: path must be absolute, got: ${filePath}`);
+    }
+    // Reject paths that contain .. segments after normalization
+    const normalized = path.normalize(filePath);
+    if (normalized !== filePath && normalized.includes('..')) {
+      throw new Error(`openPath: path traversal detected in: ${filePath}`);
+    }
+    const segments = filePath.split(/[\\/]/);
+    if (segments.includes('..')) {
+      throw new Error(`openPath: path traversal detected in: ${filePath}`);
+    }
+    return shell.openPath(filePath);
+  },
+  openExternal: (url) => {
+    if (typeof url !== 'string') {
+      throw new Error('openExternal: url must be a string');
+    }
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch {
+      throw new Error(`openExternal: invalid URL: ${url}`);
+    }
+    const ALLOWED_PROTOCOLS = ['https:', 'http:', 'mailto:'];
+    if (!ALLOWED_PROTOCOLS.includes(parsed.protocol)) {
+      throw new Error(
+        `openExternal: protocol '${parsed.protocol}' is not allowed. ` +
+        `Allowed: ${ALLOWED_PROTOCOLS.join(', ')}`
+      );
+    }
+    return shell.openExternal(url);
+  }
 };
 
 contextBridge.exposeInMainWorld('pi', api);

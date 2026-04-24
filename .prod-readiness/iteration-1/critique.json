@@ -1,0 +1,248 @@
+{
+  "iteration": 1,
+  "target_score": 9,
+  "overall_score": 4.9,
+  "category_scores": {
+    "correctness_error_handling": 5.0,
+    "security": 4.5,
+    "observability": 4.0,
+    "testing": 5.5,
+    "performance_scalability": 5.5,
+    "code_quality_maintainability": 5.5,
+    "operational_readiness": 4.0
+  },
+  "category_findings": {
+    "correctness_error_handling": [
+      "server/server.js:222-240 — The /explain endpoint calls fetch('https://api.anthropic.com/v1/messages', ...) with no timeout option. Node's built-in fetch has no default timeout; a slow/hung Anthropic API call will hold the SSE handler open indefinitely.",
+      "server/server.js:85-88 — DELETE /api/workspaces/:id calls driver.removeWorkspace without a try/catch; if removeWorkspace throws (e.g. closeSession throws during cleanup), the error propagates unhandled and Express 5 will re-throw it as an uncaught rejection.",
+      "server/server.js:291-294 — DELETE /api/sessions/:id: `await driver.closeSession(req.params.id)` has no try/catch. Express 5 propagates async throws, but no error status is sent to the client — a silent 200 on failure.",
+      "server/server.js:261-267 — /api/sessions/:id/suggestions DELETE handler: errors are caught but the catch block sends status 400 with err.message even when the driver doesn't throw for a missing session (it just silently returns). Not a crash, but the semantics are wrong — findable only by reading pi-driver.js.",
+      "server/pi-driver.js:722-726 — closeSession calls `r.session.abort()` inside a try/catch that swallows all errors silently: `try { await r.session.abort(); } catch {}`. If the SDK throws a non-trivial error during session teardown, it disappears with no log.",
+      "server/pi-driver.js:612-657 — requestUserInput creates a Promise that resolves on abort/timeout but the outer await has no timeout of its own. If neither the client nor the SDK signal fires, this Promise can leak forever, keeping the session record alive.",
+      "server/agent-registry.js:128 — loadAgentFromFile uses `require('node:fs').readFileSync` inline (a CommonJS require inside an ES-module file that uses static imports). This works today in Node 20 due to CJS interop, but it's fragile and the try/catch at line 127 swallows the error entirely — a malformed agent file produces null with no log entry.",
+      "server/pi-driver.js:881-882 — listAgentTypes() calls `listAgents()` which is NOT imported in the import block at line 17 (only `refreshRegistry` and `getAgentConfig` are imported). This is a latent ReferenceError: calling GET /api/agent-types will crash the handler."
+    ],
+    "security": [
+      "server/server.js:20 — `app.use(cors())` with no options allows any origin to make cross-origin requests. For a local Electron app that only talks to localhost this is low-risk, but it means any web page open in the same browser profile could reach the Express server if the user ever proxies or exposes it.",
+      "server/server.js:339-346 — /api/skills reads from `path.join(__dirname, '..', '.claude', 'skills')`. The directory is server-controlled, but the discoverSkills helper reads filenames and returns them to the renderer; no validation that the slug is safe (no path traversal check on entry.name — though it uses readdir so it is bounded to that directory).",
+      "renderer/index.html:8 — `<script src=\"https://cdn.jsdelivr.net/npm/marked/marked.min.js\">` loads marked from a CDN with no Subresource Integrity (SRI) hash. A compromised CDN or MitM can serve arbitrary JavaScript inside the Electron renderer process. Electron's contextIsolation protects the main world bridge, but the renderer-world itself would be fully compromised.",
+      "renderer/renderer.js:3389 — `window.marked.parse(text, { breaks: true, gfm: true })` with no sanitization. The output of marked is injected into `innerHTML` (e.g., line 2167 sets messagesContainer.innerHTML to rendered message HTML). LLM outputs can contain arbitrary HTML. DOMPurify or a marked extension for sanitization is absent.",
+      "renderer/index.html — No Content-Security-Policy meta tag is present. Combined with the absence of DOMPurify, a malicious LLM response that includes a <script> tag can execute in the renderer if marked renders it (marked does pass through raw HTML by default).",
+      "main.js:39-49 — BrowserWindow is created with contextIsolation: true and nodeIntegration: false — this is correct. However, there is no `sandbox: true` and no explicit `allowRunningInsecureContent: false`. The window also has no CSP set via session.webRequest or BrowserWindow webPreferences.",
+      ".env.example — Missing ANTHROPIC_API_KEY, PORT, and COWORK_SERVER_LABEL entries. The actual .env (present on disk) contains real keys; .env.example does not warn what keys are needed for the core flow. A new developer has no signal that ANTHROPIC_API_KEY is required.",
+      "preload.js:209-210 — `shell.openPath(filePath)` and `shell.openExternal(url)` are exposed directly to the renderer with no validation. A malicious LLM response that triggers openExternal with a `javascript:` URI or a file:// path to a malicious executable could be exploited."
+    ],
+    "observability": [
+      "server/server.js — All logging is unstructured `console.log` / `console.error` strings. No request IDs, no correlation IDs propagated across the IPC boundary (Electron renderer → preload → Express). A bug report saying 'send failed' gives no way to correlate which session, which user message, or which SDK call failed.",
+      "server/server.js:101,148 — Error logs for session create/send failures include `err.message` but not `err.stack` or any session/request context. At 3am it is impossible to know which session triggered the error.",
+      "server/server.js:409-416 — /api/health returns `status: 'ok'` unconditionally. It does not verify that the modelRegistry is initialized, that authStorage is readable, or that any provider has valid credentials. This is a liveness check, not a readiness check.",
+      "server/pi-driver.js:780-784 — The SSE listener fan-out loop has `catch (err) { console.error('[pi-driver] listener error:', err); }` but does not include which sessionId or listener identity the error came from, making it undiagnosable.",
+      "server/pi-driver.js:862-877 — #afterAssistantTurn catches auto-title and suggestion errors with `console.warn` + `err.message` only — no sessionId context, no stack trace.",
+      "main.js — The Electron main process has zero error handlers beyond `console.warn` for the hot-reload failure. `process.on('uncaughtException')` and `process.on('unhandledRejection')` are absent; any crash in main.js produces only a default Electron crash dump with no structured log."
+    ],
+    "testing": [
+      "tests/ and server/tests/ — 119 tests pass (88 renderer-side, 31 server-side) but ALL are pure unit tests with mocked/stubbed SDK calls. No integration test touches the real Express routes, the real PiDriver, or the real SDK. The entire HTTP layer (server.js) has zero test coverage.",
+      "server/tests/ — There are no tests for pi-driver.js methods (createSession, forkSession, sendUserMessage, respondToApproval, etc.) — the most complex and failure-prone code in the project.",
+      "tests/ — renderer tests cover utility modules (fuzzy, markdown-export, shortcuts, artifacts, edit-regenerate) well, but renderer.js itself (5700 lines, the main UI state machine) has no tests at all.",
+      "No CI configuration file is present (.github/workflows/, .circleci/, etc.). Tests are not run on PRs automatically — the test suite is only a local safety net.",
+      "server/tests/suggestions-generator.test.js and title-generator.test.js mock the model's `complete` function and assert on the normalised output — these are well-structured but they test the parsing logic, not the real SDK call path. A regression in the SDK would not be caught.",
+      "No test uses a real ephemeral filesystem or a real subprocess; writeWorkspaceFile, listProjectFiles, and catalog persistence are untested."
+    ],
+    "performance_scalability": [
+      "server/pi-driver.js:686-710 — searchSessions performs a full in-memory scan of all sessions, calling #sessionMessagesToText on every session's full message list per query. For a workspace with 50+ long sessions, this is an O(n * m) operation on the hot request path with no index or debounce.",
+      "server/server.js:297-330 — The SSE /events endpoint has no per-session subscriber limit. A single session could accumulate unbounded listeners (e.g. browser tabs that don't close cleanly). No back-pressure or max-listeners guard exists.",
+      "server/pi-driver.js:22 — MAX_HISTORY_EVENTS_PER_SESSION = 500. History is an in-memory array that is sliced but never persisted. With many concurrent sessions each holding 500 events, memory growth is unbounded relative to the number of sessions.",
+      "server/server.js:21 — `express.json({ limit: '20mb' })` allows 20MB request bodies. Combined with no rate limiting, this is a resource exhaustion surface for a local app — any renderer bug or malicious page could POST 20MB payloads repeatedly.",
+      "server/pi-driver.js:770-784 — The event fan-out loop is synchronous. A slow or throwing listener blocks all other listeners for that session, creating a head-of-line blocking problem on the SSE delivery path.",
+      "server/subagent-manager.js:4 — MAX_CONCURRENT_BACKGROUND = 4 (hard-coded constant) with no per-session limit. A single parent session can queue unlimited background subagents into memory."
+    ],
+    "code_quality_maintainability": [
+      "server/pi-driver.js:881-882 — `listAgentTypes()` calls `listAgents()` which is not imported (only `refreshRegistry`, `getAgentConfig` are imported from agent-registry.js). This is a latent ReferenceError that will crash GET /api/agent-types at runtime.",
+      "server/agent-registry.js:128 — Uses `require('node:fs').readFileSync` inline inside an ES module. This CJS/ESM mixing is an antipattern; the correct form is to use the already-imported `readFile` from the top of the file (line 1) or use a top-level `import { readFileSync } from 'node:fs'`.",
+      "package.json:19 — `\"@opencode-ai/sdk\": \"latest\"` is unpinned. `latest` means any breaking change published to npm will silently break the app on next install, with no way to reproduce the previous working state.",
+      "server/pi-driver.js:287-359 — #instantiateSession is 72 lines with multiple orthogonal concerns (model resolution, services construction, session creation, record initialization, subscription wiring). It should be split.",
+      "server/pi-driver.js — The `sessions` Map is never pruned for completed/closed sessions beyond explicit closeSession calls. If a caller deletes a workspace without the app restarting, orphaned session records remain in memory indefinitely.",
+      "main.js — The server process is never spawned from main.js (no child_process.spawn / execFile call). The README says to run the server separately. This means there is no lifecycle management — the backend is not automatically started or stopped with the Electron window.",
+      "renderer/renderer.js lines 90-93 — Four fire-and-forget `.catch(() => {})` calls on subagent control operations (pause, resume, prioritize, abort). Silent failures in UI state operations mean the UI can desync from server state with no feedback to the user."
+    ],
+    "operational_readiness": [
+      ".env.example — Does not list ANTHROPIC_API_KEY, PORT, or COWORK_SERVER_LABEL. These are all read by the server (server.js:16, server.js:204, pi-driver.js:51) but a new developer following .env.example would have a non-functional app with no explanation.",
+      "server/server.js:468-471 — Only SIGINT is handled (Ctrl-C). SIGTERM is not handled. When the OS or a process manager sends SIGTERM (standard graceful shutdown signal for deployed processes), the server exits immediately without draining in-flight requests or closing SDK connections.",
+      "main.js — No child_process lifecycle management for the Express server. main.js does not spawn the backend, so there is no guarantee the backend is running when the Electron window opens, and no cleanup when the window closes. The README must tell users to start the server separately — not 12-factor.",
+      "No CI/CD configuration exists in the repository. There is no automated gate that runs `npm test` on PRs.",
+      "No Renovate or Dependabot configuration exists. `@opencode-ai/sdk: latest` and the use of `^` ranges for other deps means supply-chain updates are manual and untracked.",
+      "server/server.js — No graceful shutdown for active SSE connections or in-flight SDK streams on SIGINT. `server.close()` stops new connections but existing SSE clients receive no termination event; they will hang until their network timeout fires.",
+      "README.md — Contains install instructions but no 'Deployment' section, no documented environment variables, and no runbook for common failure modes (e.g. 'API key not working', 'backend not starting')."
+    ]
+  },
+  "prioritized_fixes": [
+    {
+      "rank": 1,
+      "category": "correctness_error_handling",
+      "problem": "listAgentTypes() in pi-driver.js:882 calls listAgents() which is not imported — ReferenceError will crash GET /api/agent-types at runtime",
+      "suggested_fix": "Add `listAgents` to the import from './agent-registry.js' at pi-driver.js:17: `import { refreshRegistry, getAgentConfig, listAgents } from './agent-registry.js'`",
+      "files": ["server/pi-driver.js"],
+      "expected_score_impact": { "correctness_error_handling": "+0.5", "code_quality_maintainability": "+0.3" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 2,
+      "category": "security",
+      "problem": "renderer/index.html:8 loads marked.js from a CDN with no Subresource Integrity (SRI) hash. A compromised CDN delivers arbitrary JS inside the Electron renderer.",
+      "suggested_fix": "Generate the sha384 SRI hash for the pinned marked version and add `integrity=\"sha384-...\" crossorigin=\"anonymous\"` to the script tag. Also pin to a specific version (e.g. marked@15.0.7) instead of the floating `marked` tag.",
+      "files": ["renderer/index.html"],
+      "expected_score_impact": { "security": "+0.8" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 3,
+      "category": "security",
+      "problem": "renderer/renderer.js:3389 passes marked output directly into innerHTML throughout the file with no HTML sanitization. LLM-generated markdown containing <script> tags or javascript: hrefs executes in the renderer.",
+      "suggested_fix": "After calling marked.parse(), pass the result through DOMPurify.sanitize() before assigning to innerHTML. Add DOMPurify as a vendored/bundled script (not a CDN load) in index.html before renderer.js. Configure DOMPurify with FORBID_TAGS: ['script','style'] and FORBID_ATTR: ['onerror','onload'].",
+      "files": ["renderer/index.html", "renderer/renderer.js"],
+      "expected_score_impact": { "security": "+1.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 4,
+      "category": "security",
+      "problem": "renderer/index.html — No Content-Security-Policy is set. Without CSP, inline event handlers and injected scripts are unrestricted in the renderer.",
+      "suggested_fix": "Add a <meta http-equiv=\"Content-Security-Policy\"> tag with at minimum `default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; connect-src http://localhost:3001; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'`. Also set it in BrowserWindow via session.webRequest.onHeadersReceived in main.js for belt-and-suspenders.",
+      "files": ["renderer/index.html", "main.js"],
+      "expected_score_impact": { "security": "+0.7" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 5,
+      "category": "correctness_error_handling",
+      "problem": "server/server.js:222 — fetch() to Anthropic API has no timeout. A hung upstream call blocks the handler indefinitely.",
+      "suggested_fix": "Wrap the fetch call with AbortSignal.timeout(10000): `const response = await fetch(url, { ...opts, signal: AbortSignal.timeout(10000) })`. Add a catch for AbortError and return 504.",
+      "files": ["server/server.js"],
+      "expected_score_impact": { "correctness_error_handling": "+0.4" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 6,
+      "category": "correctness_error_handling",
+      "problem": "server/server.js:85-88 and 291-294 — DELETE /workspaces/:id and DELETE /sessions/:id have no try/catch. Unhandled async throws become 500s with no client error body in Express 5.",
+      "suggested_fix": "Wrap both handlers in try/catch and return appropriate error status+body on failure, matching the pattern used in other handlers in the same file.",
+      "files": ["server/server.js"],
+      "expected_score_impact": { "correctness_error_handling": "+0.3" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 7,
+      "category": "operational_readiness",
+      "problem": "server/server.js:468-471 — Only SIGINT is handled; SIGTERM is not. Process managers (systemd, Docker, Electron app.quit()) send SIGTERM.",
+      "suggested_fix": "Add `process.on('SIGTERM', gracefulShutdown)` using the same handler as SIGINT. Extract the shutdown logic into a named `gracefulShutdown` function so both signals share it.",
+      "files": ["server/server.js"],
+      "expected_score_impact": { "operational_readiness": "+0.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 8,
+      "category": "operational_readiness",
+      "problem": ".env.example is missing ANTHROPIC_API_KEY, PORT, and COWORK_SERVER_LABEL — the three env vars the server actually reads. New developers get a non-functional app with no guidance.",
+      "suggested_fix": "Add documented entries for all env vars consumed by the server: ANTHROPIC_API_KEY (required for /explain and title/suggestions), PORT (default 3001), COWORK_SERVER_LABEL (optional display name). Add a comment on each explaining its role.",
+      "files": [".env.example"],
+      "expected_score_impact": { "operational_readiness": "+0.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 9,
+      "category": "observability",
+      "problem": "server/server.js and pi-driver.js use unstructured console.log/error with no request IDs or session context. Incidents are undiagnosable without reproducing them locally.",
+      "suggested_fix": "Introduce a minimal structured logger (pino or a thin wrapper object) that emits JSON lines with at minimum { level, msg, ts, sessionId? }. Replace the 8 console.error/warn callsites in server.js and pi-driver.js with structured calls passing sessionId where available.",
+      "files": ["server/server.js", "server/pi-driver.js"],
+      "expected_score_impact": { "observability": "+1.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 10,
+      "category": "observability",
+      "problem": "/api/health (server.js:409) returns status:'ok' unconditionally without checking model registry initialization or auth storage readability.",
+      "suggested_fix": "Add checks: verify driver.modelRegistry is initialized (e.g. getAll() does not throw), verify at least one provider has auth configured. Return status:'degraded' with a providers array showing which are unconfigured. Keep HTTP 200 but add a `healthy: boolean` field.",
+      "files": ["server/server.js"],
+      "expected_score_impact": { "observability": "+0.8" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 11,
+      "category": "testing",
+      "problem": "server/server.js (the entire Express route layer) has zero test coverage. The HTTP contract is untested.",
+      "suggested_fix": "Add integration tests using Node's built-in fetch against a real server instance started in the test file (no mocks of express). Cover: GET /api/health, POST /api/workspaces, GET /api/sessions, POST /api/sessions/:id/message error path, DELETE /api/workspaces/:id. Use a temp directory for the PiDriver data root.",
+      "files": ["server/tests/server.test.js (new)"],
+      "expected_score_impact": { "testing": "+1.5" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 12,
+      "category": "code_quality_maintainability",
+      "problem": "package.json:19 — `@opencode-ai/sdk: \"latest\"` is an unpinned floating tag. Any breaking release will silently break installs.",
+      "suggested_fix": "Replace `\"latest\"` with the specific version currently resolved in package-lock.json (inspect lock for the actual version). Use a caret range `^x.y.z` to allow non-breaking updates while locking the major.",
+      "files": ["package.json"],
+      "expected_score_impact": { "code_quality_maintainability": "+0.4" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 13,
+      "category": "code_quality_maintainability",
+      "problem": "server/agent-registry.js:128 — `require('node:fs').readFileSync` is a CJS require() call inside an ES module. Fragile interop; inconsistent with the rest of the file.",
+      "suggested_fix": "Add `import { readFileSync } from 'node:fs';` to the imports at the top of agent-registry.js and replace the inline require() with the imported readFileSync.",
+      "files": ["server/agent-registry.js"],
+      "expected_score_impact": { "code_quality_maintainability": "+0.3" },
+      "changes_behaviour": false
+    },
+    {
+      "rank": 14,
+      "category": "security",
+      "problem": "preload.js:209-210 — shell.openPath and shell.openExternal are exposed to the renderer with no URL/path validation. A malicious LLM response could trigger openExternal('javascript:...').",
+      "suggested_fix": "In preload.js, validate openExternal URLs against an allowlist of protocols ('https:', 'http:'). Reject anything else with a thrown Error. For openPath, validate the path is an absolute filesystem path (not a URL).",
+      "files": ["preload.js"],
+      "expected_score_impact": { "security": "+0.5" },
+      "changes_behaviour": false
+    }
+  ],
+  "clusters": [
+    {
+      "name": "security-xss-csp",
+      "fix_ranks": [2, 3, 4],
+      "files": ["renderer/index.html", "renderer/renderer.js", "main.js"]
+    },
+    {
+      "name": "security-ipc-hardening",
+      "fix_ranks": [14],
+      "files": ["preload.js"]
+    },
+    {
+      "name": "correctness-missing-import-and-error-handling",
+      "fix_ranks": [1, 5, 6],
+      "files": ["server/pi-driver.js", "server/server.js"]
+    },
+    {
+      "name": "observability-logging-healthcheck",
+      "fix_ranks": [9, 10],
+      "files": ["server/server.js", "server/pi-driver.js"]
+    },
+    {
+      "name": "operational-shutdown-envvars",
+      "fix_ranks": [7, 8],
+      "files": ["server/server.js", ".env.example"]
+    },
+    {
+      "name": "testing-server-integration",
+      "fix_ranks": [11],
+      "files": ["server/tests/server.test.js"]
+    },
+    {
+      "name": "code-quality-deps-esm",
+      "fix_ranks": [12, 13],
+      "files": ["package.json", "server/agent-registry.js"]
+    }
+  ],
+  "regressions_vs_previous": [],
+  "claimed_but_unchanged": [],
+  "notes_to_fixer": "BEHAVIOURAL BUG (do not fix — report to user): server/pi-driver.js:881-882 calls listAgents() which is not imported. This IS listed in prioritized_fixes rank 1 as an additive import fix — it adds a missing import, not a behaviour change, so it is safe for the fixer to apply. | The main.js file does NOT spawn the Express server process — the backend must be started separately. This is an architectural gap (not a production-readiness fix the fixer can address alone) but the user should be aware. | renderer/renderer.js lines 90-93 have .catch(()=>{}) swallowing errors silently — flagged in code quality findings. The fixer should replace those with .catch(err => console.warn('[subagent]', err)) to preserve silent-failure behaviour change boundary.",
+  "tests_green_before_review": true,
+  "test_command_used": "npm test"
+}
