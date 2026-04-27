@@ -10,7 +10,7 @@
     "bench:webvoyager": "node scripts/webvoyager-bench.mjs"
   },
   "dependencies": {
-    "@homebridge/node-pty-prebuilt-multiarch": "^0.12.0",
+    "@homebridge/node-pty-prebuilt-multiarch": "^0.13.1",
     "@mariozechner/pi-coding-agent": "^0.68.1",
     "@xmldom/xmldom": "^0.9.10",
     "cors": "^2.8.5",
