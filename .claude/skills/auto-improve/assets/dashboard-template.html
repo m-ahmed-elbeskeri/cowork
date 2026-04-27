@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Auto-Improve Dashboard</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #eef3ef;
+      --bg-strong: #f8fbfa;
+      --surface: rgba(255, 255, 255, 0.9);
+      --surface-strong: #ffffff;
+      --line: rgba(16, 34, 43, 0.12);
+      --line-strong: rgba(16, 34, 43, 0.2);
+      --ink: #10222b;
+      --muted: #61747f;
+      --accent: #0f766e;
+      --accent-soft: rgba(15, 118, 110, 0.12);
+      --accent-2: #c2410c;
+      --accent-2-soft: rgba(194, 65, 12, 0.12);
+      --good: #15803d;
+      --good-soft: rgba(21, 128, 61, 0.12);
+      --warn: #a16207;
+      --warn-soft: rgba(161, 98, 7, 0.14);
+      --bad: #b91c1c;
+      --bad-soft: rgba(185, 28, 28, 0.12);
+      --shadow: 0 24px 60px rgba(14, 24, 32, 0.08);
+      --radius-lg: 28px;
+      --radius-md: 20px;
+      --radius-sm: 14px;
+      --max-width: 1460px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: Aptos, "Segoe UI", "Trebuchet MS", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at top left, rgba(15, 118, 110, 0.12), transparent 28%),
+        radial-gradient(circle at 90% 8%, rgba(194, 65, 12, 0.12), transparent 24%),
+        linear-gradient(180deg, var(--bg-strong) 0%, var(--bg) 100%);
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(16, 34, 43, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(16, 34, 43, 0.035) 1px, transparent 1px);
+      background-size: 32px 32px;
+      mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.24), transparent 85%);
+    }
+
+    .page {
+      position: relative;
+      max-width: var(--max-width);
+      margin: 0 auto;
+      padding: 28px 18px 48px;
+    }
+
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+
+    h1,
+    h2,
+    h3 {
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    h1 {
+      font-size: clamp(2.3rem, 5vw, 4rem);
+      line-height: 0.98;
+      max-width: 12ch;
+    }
+
+    h2 {
+      font-size: 1.15rem;
+    }
+
+    h3 {
+      font-size: 1rem;
+    }
+
+    p {
+      line-height: 1.6;
+    }
+
+    .hero,
+    .panel,
+    .score-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+
+    .hero {
+      position: relative;
+      overflow: hidden;
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      background:
+        linear-gradient(135deg, rgba(255, 255, 255, 0.94), rgba(243, 249, 247, 0.92)),
+        linear-gradient(90deg, rgba(15, 118, 110, 0.04), rgba(194, 65, 12, 0.04));
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      height: 2px;
+      background: linear-gradient(90deg, rgba(15, 118, 110, 0), rgba(15, 118, 110, 0.65), rgba(194, 65, 12, 0.65), rgba(194, 65, 12, 0));
+    }
+
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .eyebrow {
+      margin-bottom: 10px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .summary {
+      max-width: 70ch;
+      margin-top: 16px;
+      color: var(--muted);
+      font-size: 1.03rem;
+    }
+
+    .status-rail {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: flex-start;
+      max-width: 480px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      font-size: 0.92rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .pill strong {
+      font-weight: 700;
+    }
+
+    .pill.status {
+      background: var(--accent-soft);
+      border-color: rgba(15, 118, 110, 0.14);
+      color: var(--accent);
+    }
+
+    .pill.recommendation {
+      background: var(--good-soft);
+      border-color: rgba(21, 128, 61, 0.14);
+      color: var(--good);
+    }
+
+    .pill.updated {
+      background: var(--accent-2-soft);
+      border-color: rgba(194, 65, 12, 0.14);
+      color: var(--accent-2);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 0.95fr;
+      gap: 18px;
+      margin-top: 22px;
+    }
+
+    .spotlight,
+    .meta-block,
+    .chart-stage,
+    .mini-panel {
+      border-radius: var(--radius-md);
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.82);
+    }
+
+    .spotlight,
+    .meta-block {
+      padding: 18px;
+    }
+
+    .spotlight {
+      background:
+        linear-gradient(135deg, rgba(15, 118, 110, 0.08), rgba(255, 255, 255, 0.92)),
+        rgba(255, 255, 255, 0.8);
+    }
+
+    .spotlight-label,
+    .mini-label,
+    .score-label {
+      display: block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .spotlight strong {
+      display: block;
+      margin-top: 8px;
+      font-size: 1.3rem;
+      line-height: 1.25;
+    }
+
+    .spotlight p {
+      margin-top: 10px;
+      color: var(--muted);
+    }
+
+    .meta-list {
+      display: grid;
+      grid-template-columns: minmax(124px, 160px) 1fr;
+      gap: 12px 16px;
+      margin: 0;
+    }
+
+    .meta-list dt {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .meta-list dd {
+      margin: 0;
+      font-size: 0.98rem;
+    }
+
+    .score-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 20px;
+    }
+
+    .score-card {
+      min-height: 138px;
+      border-radius: 22px;
+      padding: 18px;
+    }
+
+    .score-value,
+    .mono {
+      font-family: "Cascadia Mono", Consolas, monospace;
+    }
+
+    .score-value {
+      display: block;
+      margin-top: 12px;
+      font-size: clamp(1.35rem, 2vw, 2rem);
+      line-height: 1.05;
+    }
+
+    .score-detail {
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 0.93rem;
+    }
+
+    .section-grid {
+      display: grid;
+      gap: 18px;
+      margin-top: 20px;
+    }
+
+    .telemetry-grid {
+      grid-template-columns: 1.45fr 0.85fr;
+    }
+
+    .two-up {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .panel {
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      padding: 22px 22px 0;
+      flex-wrap: wrap;
+    }
+
+    .panel-head span {
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .panel-body {
+      padding: 18px 22px 22px;
+    }
+
+    .chart-stage {
+      overflow: hidden;
+      padding: 14px;
+      background:
+        linear-gradient(180deg, rgba(15, 118, 110, 0.04), rgba(255, 255, 255, 0.92)),
+        rgba(255, 255, 255, 0.85);
+    }
+
+    .telemetry-chart,
+    .spark-chart {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .chart-grid {
+      stroke: rgba(16, 34, 43, 0.12);
+      stroke-dasharray: 5 8;
+      stroke-width: 1;
+    }
+
+    .axis-copy,
+    .chart-copy {
+      fill: #61747f;
+      font-family: Aptos, "Segoe UI", sans-serif;
+      font-size: 12px;
+    }
+
+    .trend-area {
+      fill: url(#metricFade);
+    }
+
+    .trend-line {
+      fill: none;
+      stroke: #0f766e;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 4;
+    }
+
+    .best-line {
+      fill: none;
+      stroke: #c2410c;
+      stroke-dasharray: 10 10;
+      stroke-linecap: round;
+      stroke-width: 2.5;
+    }
+
+    .baseline-dot {
+      fill: #ffffff;
+      stroke: #c2410c;
+      stroke-width: 3;
+    }
+
+    .best-dot {
+      fill: #ffffff;
+      stroke: #15803d;
+      stroke-width: 3;
+    }
+
+    .latest-dot {
+      fill: #ffffff;
+      stroke: #0f766e;
+      stroke-width: 4;
+    }
+
+    .duration-line {
+      fill: none;
+      stroke: #c2410c;
+      stroke-width: 3;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .telemetry-footer,
+    .mini-grid,
+    .legend-grid,
+    .watch-grid,
+    .timeline {
+      display: grid;
+      gap: 10px;
+    }
+
+    .telemetry-footer {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      margin-top: 14px;
+    }
+
+    .mini-chip,
+    .legend-item,
+    .watch-card,
+    .timeline-card,
+    .mini-panel {
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.88);
+    }
+
+    .mini-chip strong,
+    .legend-item strong,
+    .watch-card strong,
+    .timeline-card strong,
+    .mini-panel strong {
+      display: block;
+      margin-top: 4px;
+    }
+
+    .mini-chip p,
+    .legend-item p,
+    .watch-card p,
+    .timeline-card p,
+    .mini-panel p {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .bar-list {
+      display: grid;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: 92px 1fr auto;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .bar-label,
+    .bar-value {
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .bar-value {
+      color: var(--muted);
+      text-align: right;
+    }
+
+    .bar-chart {
+      display: block;
+      width: 100%;
+      height: 12px;
+    }
+
+    .bar-track {
+      fill: rgba(16, 34, 43, 0.08);
+      stroke: rgba(16, 34, 43, 0.08);
+    }
+
+    .bar-fill.keep { fill: #16a34a; }
+    .bar-fill.discard { fill: #dc2626; }
+    .bar-fill.crash { fill: #ca8a04; }
+    .bar-fill.interesting { fill: #0f766e; }
+    .bar-fill.thought { fill: #64748b; }
+
+    .legend-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin-top: 14px;
+    }
+
+    .legend-item {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 10px;
+      align-items: start;
+    }
+
+    .swatch {
+      width: 12px;
+      height: 12px;
+      margin-top: 4px;
+      border-radius: 999px;
+    }
+
+    .swatch.keep { background: #16a34a; }
+    .swatch.discard { background: #dc2626; }
+    .swatch.crash { background: #ca8a04; }
+    .swatch.interesting { background: #0f766e; }
+    .swatch.thought { background: #64748b; }
+
+    .runtime-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .budget-track {
+      margin-top: 14px;
+      padding: 4px 0;
+    }
+
+    .budget-note {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .detail-list {
+      display: grid;
+      grid-template-columns: minmax(120px, 160px) 1fr;
+      gap: 12px 16px;
+      margin: 0;
+    }
+
+    .detail-list dt {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .detail-list dd {
+      margin: 0;
+    }
+
+    .table-shell {
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.84);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 620px;
+      font-size: 0.95rem;
+    }
+
+    th,
+    td {
+      padding: 12px 12px;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid var(--line);
+    }
+
+    th {
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      background: rgba(16, 34, 43, 0.03);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .feed {
+      display: grid;
+      gap: 10px;
+    }
+
+    .feed-item {
+      padding: 14px 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.86);
+    }
+
+    .feed-item span {
+      display: block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .watch-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .timeline {
+      margin-top: 16px;
+    }
+
+    .timeline-card {
+      background: rgba(255, 255, 255, 0.92);
+    }
+
+    .timeline-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .timeline-meta {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+
+    .timeline-copy {
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      gap: 8px 14px;
+      margin-top: 12px;
+    }
+
+    .timeline-copy strong {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .timeline-copy div {
+      color: var(--ink);
+    }
+
+    .mono-note {
+      font-family: "Cascadia Mono", Consolas, monospace;
+      font-size: 0.92rem;
+    }
+
+    @media (max-width: 1180px) {
+      .hero-grid,
+      .telemetry-grid,
+      .two-up,
+      .score-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .score-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 760px) {
+      .page {
+        padding: 18px 12px 34px;
+      }
+
+      .hero {
+        padding: 18px;
+      }
+
+      .panel-head,
+      .panel-body {
+        padding-left: 16px;
+        padding-right: 16px;
+      }
+
+      .telemetry-footer,
+      .runtime-grid,
+      .watch-grid,
+      .legend-grid,
+      .score-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .meta-list,
+      .detail-list,
+      .timeline-copy {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="hero">
+      <div class="hero-top">
+        <div>
+          <p class="eyebrow">Auto-Improve Telemetry</p>
+          <h1>{{OBJECTIVE}}</h1>
+          <p class="summary">{{EXECUTIVE_SUMMARY}}</p>
+        </div>
+        <div class="status-rail">
+          <span class="pill status"><strong>Status</strong> {{OVERALL_STATUS}}</span>
+          <span class="pill recommendation"><strong>Recommendation</strong> {{CURRENT_RECOMMENDATION}}</span>
+          <span class="pill updated"><strong>Last updated</strong> {{LAST_UPDATED}}</span>
+        </div>
+      </div>
+
+      <div class="hero-grid">
+        <div class="spotlight">
+          <span class="spotlight-label">Current read</span>
+          <strong>{{CURRENT_RECOMMENDATION}}</strong>
+          <p>{{CURRENT_BEST_REASON}}</p>
+        </div>
+
+        <div class="meta-block">
+          <dl class="meta-list">
+            <dt>Success metric</dt>
+            <dd>{{SUCCESS_METRIC}}</dd>
+            <dt>Active branch</dt>
+            <dd>{{ACTIVE_BRANCH}}</dd>
+            <dt>Active experiment</dt>
+            <dd>{{ACTIVE_EXPERIMENT}}</dd>
+            <dt>Stop condition</dt>
+            <dd>{{STOP_CONDITION}}</dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="score-grid" aria-label="Scorecard">
+      <article class="score-card">
+        <span class="score-label">Baseline</span>
+        <span class="score-value">{{BASELINE_METRIC}}</span>
+        <p class="score-detail">Experiment {{BASELINE_EXPERIMENT}}</p>
+      </article>
+      <article class="score-card">
+        <span class="score-label">Best Result</span>
+        <span class="score-value">{{BEST_METRIC}}</span>
+        <p class="score-detail">Experiment {{BEST_EXPERIMENT}}</p>
+      </article>
+      <article class="score-card">
+        <span class="score-label">Latest Result</span>
+        <span class="score-value">{{LATEST_METRIC}}</span>
+        <p class="score-detail">Experiment {{LATEST_EXPERIMENT}}</p>
+      </article>
+      <article class="score-card">
+        <span class="score-label">Delta vs Baseline</span>
+        <span class="score-value">{{DELTA_VS_BASELINE}}</span>
+        <p class="score-detail">{{TREND_NOTE}}</p>
+      </article>
+      <article class="score-card">
+        <span class="score-label">Experiment Counts</span>
+        <span class="score-value">{{TOTAL_EXPERIMENTS}}</span>
+        <p class="score-detail">{{EXPERIMENT_COUNTS}}</p>
+      </article>
+      <article class="score-card">
+        <span class="score-label">Metric Version</span>
+        <span class="score-value">{{METRIC_VERSION}}</span>
+        <p class="score-detail">{{PRIMARY_METRIC}}</p>
+      </article>
+    </section>
+
+    <section class="section-grid telemetry-grid">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Metric Trend</h2>
+          <span>{{SUCCESS_METRIC}}</span>
+        </div>
+        <div class="panel-body">
+          <div class="chart-stage">
+            <svg class="telemetry-chart" viewBox="0 0 720 300" role="img" aria-label="Metric trend over recent experiments">
+              <defs>
+                <linearGradient id="metricFade" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stop-color="#0f766e" stop-opacity="0.28"></stop>
+                  <stop offset="100%" stop-color="#0f766e" stop-opacity="0"></stop>
+                </linearGradient>
+              </defs>
+              <g>
+                <line class="chart-grid" x1="64" y1="48" x2="680" y2="48"></line>
+                <line class="chart-grid" x1="64" y1="142" x2="680" y2="142"></line>
+                <line class="chart-grid" x1="64" y1="236" x2="680" y2="236"></line>
+                <line class="chart-grid" x1="64" y1="236" x2="680" y2="236"></line>
+              </g>
+              <g>
+                <text class="axis-copy" x="18" y="52">{{TREND_Y_HIGH}}</text>
+                <text class="axis-copy" x="18" y="146">{{TREND_Y_MID}}</text>
+                <text class="axis-copy" x="18" y="240">{{TREND_Y_LOW}}</text>
+                <text class="axis-copy" x="64" y="270">{{TREND_X_START}}</text>
+                <text class="axis-copy" x="372" y="270" text-anchor="middle">{{TREND_X_MID}}</text>
+                <text class="axis-copy" x="680" y="270" text-anchor="end">{{TREND_X_END}}</text>
+              </g>
+              <polygon class="trend-area" points="{{METRIC_TREND_AREA_POINTS}}"></polygon>
+              <polyline class="best-line" points="{{BEST_TREND_POINTS}}"></polyline>
+              <polyline class="trend-line" points="{{METRIC_TREND_POINTS}}"></polyline>
+              <circle class="baseline-dot" cx="{{BASELINE_POINT_X}}" cy="{{BASELINE_POINT_Y}}" r="6"></circle>
+              <circle class="best-dot" cx="{{BEST_POINT_X}}" cy="{{BEST_POINT_Y}}" r="7"></circle>
+              <circle class="latest-dot" cx="{{LATEST_POINT_X}}" cy="{{LATEST_POINT_Y}}" r="7"></circle>
+              <text class="chart-copy" x="{{BEST_POINT_X}}" y="{{BEST_POINT_Y_LABEL}}" text-anchor="middle">best</text>
+              <text class="chart-copy" x="{{LATEST_POINT_X}}" y="{{LATEST_POINT_Y_LABEL}}" text-anchor="middle">latest</text>
+            </svg>
+          </div>
+
+          <div class="telemetry-footer">
+            <div class="mini-chip">
+              <span class="mini-label">Trend note</span>
+              <strong>{{TREND_NOTE}}</strong>
+            </div>
+            <div class="mini-chip">
+              <span class="mini-label">Baseline anchor</span>
+              <strong>Exp {{BASELINE_EXPERIMENT}}</strong>
+            </div>
+            <div class="mini-chip">
+              <span class="mini-label">Best checkpoint</span>
+              <strong>Exp {{BEST_EXPERIMENT}}</strong>
+            </div>
+            <div class="mini-chip">
+              <span class="mini-label">Latest checkpoint</span>
+              <strong>Exp {{LATEST_EXPERIMENT}}</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="section-grid">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Outcome Mix</h2>
+            <span>What the loop is actually producing</span>
+          </div>
+          <div class="panel-body">
+            <div class="bar-list" aria-label="Outcome mix">
+              <div class="bar-row">
+                <span class="bar-label">Keep</span>
+                <svg class="bar-chart" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
+                  <rect class="bar-track" x="0" y="0" width="100" height="12" rx="6"></rect>
+                  <rect class="bar-fill keep" x="0" y="0" width="{{KEEP_BAR_WIDTH}}" height="12" rx="6"></rect>
+                </svg>
+                <span class="bar-value">{{KEEP_SHARE}}</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-label">Discard</span>
+                <svg class="bar-chart" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
+                  <rect class="bar-track" x="0" y="0" width="100" height="12" rx="6"></rect>
+                  <rect class="bar-fill discard" x="0" y="0" width="{{DISCARD_BAR_WIDTH}}" height="12" rx="6"></rect>
+                </svg>
+                <span class="bar-value">{{DISCARD_SHARE}}</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-label">Crash</span>
+                <svg class="bar-chart" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
+                  <rect class="bar-track" x="0" y="0" width="100" height="12" rx="6"></rect>
+                  <rect class="bar-fill crash" x="0" y="0" width="{{CRASH_BAR_WIDTH}}" height="12" rx="6"></rect>
+                </svg>
+                <span class="bar-value">{{CRASH_SHARE}}</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-label">Interesting</span>
+                <svg class="bar-chart" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
+                  <rect class="bar-track" x="0" y="0" width="100" height="12" rx="6"></rect>
+                  <rect class="bar-fill interesting" x="0" y="0" width="{{INTERESTING_BAR_WIDTH}}" height="12" rx="6"></rect>
+                </svg>
+                <span class="bar-value">{{INTERESTING_SHARE}}</span>
+              </div>
+              <div class="bar-row">
+                <span class="bar-label">Thought</span>
+                <svg class="bar-chart" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
+                  <rect class="bar-track" x="0" y="0" width="100" height="12" rx="6"></rect>
+                  <rect class="bar-fill thought" x="0" y="0" width="{{THOUGHT_BAR_WIDTH}}" height="12" rx="6"></rect>
+                </svg>
+                <span class="bar-value">{{THOUGHT_SHARE}}</span>
+              </div>
+            </div>
+
+            <div class="legend-grid">
+              <div class="legend-item"><span class="swatch keep"></span><div><strong>Keep</strong><p>{{KEEP_COUNT}} runs | {{KEEP_SHARE}}</p></div></div>
+              <div class="legend-item"><span class="swatch discard"></span><div><strong>Discard</strong><p>{{DISCARD_COUNT}} runs | {{DISCARD_SHARE}}</p></div></div>
+              <div class="legend-item"><span class="swatch crash"></span><div><strong>Crash</strong><p>{{CRASH_COUNT}} runs | {{CRASH_SHARE}}</p></div></div>
+              <div class="legend-item"><span class="swatch interesting"></span><div><strong>Interesting</strong><p>{{INTERESTING_COUNT}} runs | {{INTERESTING_SHARE}}</p></div></div>
+              <div class="legend-item"><span class="swatch thought"></span><div><strong>Thought</strong><p>{{THOUGHT_COUNT}} runs | {{THOUGHT_SHARE}}</p></div></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Run Efficiency</h2>
+            <span>Time, throughput, and budget burn</span>
+          </div>
+          <div class="panel-body">
+            <div class="runtime-grid">
+              <div class="mini-panel">
+                <span class="mini-label">Avg duration</span>
+                <strong class="mono">{{AVG_DURATION}}</strong>
+                <p>Across real experiments</p>
+              </div>
+              <div class="mini-panel">
+                <span class="mini-label">Latest duration</span>
+                <strong class="mono">{{LATEST_DURATION}}</strong>
+                <p>Most recent measured run</p>
+              </div>
+              <div class="mini-panel">
+                <span class="mini-label">P95 duration</span>
+                <strong class="mono">{{P95_DURATION}}</strong>
+                <p>Latency ceiling worth watching</p>
+              </div>
+              <div class="mini-panel">
+                <span class="mini-label">Iterations / hour</span>
+                <strong class="mono">{{ITERATIONS_PER_HOUR}}</strong>
+                <p>{{TOTAL_RUNTIME}} total runtime</p>
+              </div>
+            </div>
+
+            <div class="chart-stage" style="margin-top: 12px;">
+              <svg class="spark-chart" viewBox="0 0 520 170" role="img" aria-label="Duration trend over recent experiments">
+                <line class="chart-grid" x1="44" y1="40" x2="486" y2="40"></line>
+                <line class="chart-grid" x1="44" y1="118" x2="486" y2="118"></line>
+                <text class="axis-copy" x="6" y="44">{{DURATION_Y_HIGH}}</text>
+                <text class="axis-copy" x="6" y="122">{{DURATION_Y_LOW}}</text>
+                <polyline class="duration-line" points="{{DURATION_TREND_POINTS}}"></polyline>
+              </svg>
+            </div>
+
+            <div class="budget-track" aria-label="Budget burn">
+              <svg class="bar-chart" viewBox="0 0 100 14" preserveAspectRatio="none" aria-hidden="true">
+                <rect class="bar-track" x="0" y="0" width="100" height="14" rx="7"></rect>
+                <rect x="0" y="0" width="{{BUDGET_BURN_BAR_WIDTH}}" height="14" rx="7" fill="#0f766e"></rect>
+              </svg>
+            </div>
+            <p class="budget-note">Budget burn: {{BUDGET_BURN}} of {{BUDGET}}</p>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section class="section-grid two-up">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Task Setup</h2>
+          <span>Metric version {{METRIC_VERSION}}</span>
+        </div>
+        <div class="panel-body">
+          <dl class="detail-list">
+            <dt>Primary metric</dt>
+            <dd>{{PRIMARY_METRIC}}</dd>
+            <dt>Secondary metrics</dt>
+            <dd>{{SECONDARY_METRICS}}</dd>
+            <dt>Scope</dt>
+            <dd>{{SCOPE}}</dd>
+            <dt>Constraints</dt>
+            <dd>{{CONSTRAINTS}}</dd>
+            <dt>Run command</dt>
+            <dd class="mono-note">{{RUN_COMMAND}}</dd>
+            <dt>Budget</dt>
+            <dd>{{BUDGET}}</dd>
+          </dl>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Branch Snapshot</h2>
+          <span>What is active, stalled, or ready to close</span>
+        </div>
+        <div class="panel-body">
+          <div class="table-shell">
+            <table>
+              <thead>
+                <tr>
+                  <th>Branch</th>
+                  <th>Forked From</th>
+                  <th>Strategy</th>
+                  <th>Status</th>
+                  <th>Experiments</th>
+                  <th>Best Metric</th>
+                  <th>Next Move</th>
+                </tr>
+              </thead>
+              <tbody>
+                {{BRANCH_ROWS}}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <section class="section-grid two-up">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Recent Decisions</h2>
+          <span>Short, plain-language turning points</span>
+        </div>
+        <div class="panel-body">
+          <div class="feed">
+            {{RECENT_DECISION_ITEMS}}
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Next Action</h2>
+          <span>What should happen now</span>
+        </div>
+        <div class="panel-body">
+          <div class="feed">
+            <div class="feed-item">
+              <span>Immediate next step</span>
+              <strong>{{NEXT_ACTION}}</strong>
+            </div>
+            <div class="feed-item">
+              <span>Why now</span>
+              <p>{{NEXT_ACTION_REASON}}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <section class="section-grid two-up">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Recent Experiment Feed</h2>
+          <span>Quick scan of the last few changes</span>
+        </div>
+        <div class="panel-body">
+          <div class="table-shell">
+            <table>
+              <thead>
+                <tr>
+                  <th>Experiment</th>
+                  <th>Branch</th>
+                  <th>Status</th>
+                  <th>Delta</th>
+                  <th>What changed</th>
+                  <th>Why it mattered</th>
+                </tr>
+              </thead>
+              <tbody>
+                {{RECENT_EXPERIMENT_ROWS}}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Watchouts</h2>
+          <span>Risks that still need eyes on them</span>
+        </div>
+        <div class="panel-body">
+          <div class="watch-grid">
+            <div class="watch-card">
+              <span class="mini-label">Metric quality</span>
+              <strong>{{WATCHOUT_METRICS}}</strong>
+            </div>
+            <div class="watch-card">
+              <span class="mini-label">Branch cleanup</span>
+              <strong>{{WATCHOUT_BRANCHES}}</strong>
+            </div>
+            <div class="watch-card">
+              <span class="mini-label">Parking lot</span>
+              <strong>{{WATCHOUT_PARKING_LOT}}</strong>
+            </div>
+            <div class="watch-card">
+              <span class="mini-label">Validation needed</span>
+              <strong>{{WATCHOUT_VALIDATION}}</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <section class="section-grid two-up">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Best Candidates</h2>
+          <span>Shortlist, not a dump</span>
+        </div>
+        <div class="panel-body">
+          <div class="table-shell">
+            <table>
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Experiment</th>
+                  <th>Why It Matters</th>
+                  <th>Tradeoffs / Risks</th>
+                </tr>
+              </thead>
+              <tbody>
+                {{BEST_CANDIDATE_ROWS}}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Telemetry Notes</h2>
+          <span>Short summary the dashboard should make obvious</span>
+        </div>
+        <div class="panel-body">
+          <div class="feed">
+            <div class="feed-item">
+              <span>Trend</span>
+              <p>{{TREND_NOTE}}</p>
+            </div>
+            <div class="feed-item">
+              <span>Outcome mix</span>
+              <p>Keeps {{KEEP_COUNT}} | Discards {{DISCARD_COUNT}} | Crashes {{CRASH_COUNT}} | Interesting {{INTERESTING_COUNT}}</p>
+            </div>
+            <div class="feed-item">
+              <span>Runtime read</span>
+              <p>Avg {{AVG_DURATION}} | P95 {{P95_DURATION}} | Throughput {{ITERATIONS_PER_HOUR}}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <section class="panel" style="margin-top: 20px;">
+      <div class="panel-head">
+        <h2>Iteration Timeline</h2>
+        <span>Total experiments {{TOTAL_EXPERIMENTS}} | Keeps {{KEEP_COUNT}} | Discards {{DISCARD_COUNT}} | Crashes {{CRASH_COUNT}}</span>
+      </div>
+      <div class="panel-body">
+        <div class="timeline">
+          {{ITERATION_HISTORY_BLOCKS}}
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

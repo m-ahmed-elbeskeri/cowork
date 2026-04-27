@@ -1,0 +1,439 @@
+/* Chat header: tight, T3-style minimal strip.
+ *
+ * One title row at all times. A micro breadcrumb above it for project
+ * threads (folder › branch · changes), 16px tall and quiet. The status
+ * indicator lives INLINE in the title row as a small dot + label — no
+ * separate sub-line. The header collapses smoothly when scrolled.
+ *
+ * Heights:
+ *   Standalone, expanded:     ~36px
+ *   Project, expanded:        ~52px (16px breadcrumb + 36px title row)
+ *   Stuck (compact):          ~30px (breadcrumb hidden, padding tightens)
+ *
+ * Theme integration: `.chat-title-row h1` is preserved so noir/tokyo/
+ * carbon overrides still apply. */
+
+.chat-header {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 8px 14px 6px;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  transition:
+    padding 180ms var(--ease-in-out),
+    background 200ms var(--ease-out),
+    border-color 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
+}
+
+@supports (backdrop-filter: blur(8px)) {
+  .chat-header {
+    backdrop-filter: blur(10px) saturate(1.05);
+    -webkit-backdrop-filter: blur(10px) saturate(1.05);
+  }
+}
+
+/* Compact mode: hairline + soft shadow, padding shrinks one half-step. */
+.chat-header.is-stuck {
+  padding-top: 5px;
+  padding-bottom: 5px;
+  border-bottom-color: var(--border);
+  box-shadow: 0 4px 14px -12px rgba(0, 0, 0, 0.18);
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+}
+
+/* ─── Row 1: micro breadcrumb (folder › branch · changes) ──────────────── */
+
+.chat-header-context {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 16px;
+  margin-bottom: 2px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--ink-faint);
+  letter-spacing: 0;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  max-height: 18px;
+  opacity: 1;
+  transition:
+    max-height 180ms var(--ease-in-out),
+    opacity 180ms var(--ease-in-out),
+    margin-bottom 180ms var(--ease-in-out);
+}
+
+.chat-header.is-stuck .chat-header-context {
+  max-height: 0;
+  opacity: 0;
+  margin-bottom: 0;
+  pointer-events: none;
+}
+
+.context-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-faint);
+  border: 0;
+  font: inherit;
+  cursor: default;
+  white-space: nowrap;
+  transition: color 140ms var(--ease-out), background 140ms var(--ease-out);
+  min-width: 0;
+}
+
+.context-crumb svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+.context-crumb-label {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 200px;
+}
+
+.context-crumb-folder {
+  color: var(--ink-soft);
+}
+
+.context-crumb-folder:hover {
+  color: var(--ink);
+}
+
+.context-crumb-branch {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.context-crumb-branch:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.context-crumb-branch.is-dirty .context-crumb-label::after {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-left: 5px;
+  vertical-align: middle;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.context-crumb-changes {
+  color: var(--accent-strong, var(--accent));
+  cursor: pointer;
+}
+
+.context-crumb-changes:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.context-crumb-sep {
+  display: inline-flex;
+  align-items: center;
+  width: 10px;
+  height: 10px;
+  color: var(--ink-faint);
+  opacity: 0.55;
+  flex-shrink: 0;
+}
+
+.context-crumb-sep svg {
+  width: 9px;
+  height: 9px;
+}
+
+/* ─── Row 2: title + inline status + controls ──────────────────────────── */
+
+.chat-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  min-height: 28px;
+}
+
+.chat-header-copy {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-title-row h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  min-width: 0;
+}
+
+.chat-header.is-stuck .chat-title-row h1 {
+  font-size: 14px;
+}
+
+.editable-title {
+  cursor: text;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: box-shadow 140ms var(--ease-out), background 140ms var(--ease-out), font-size 180ms var(--ease-in-out);
+  outline: none;
+  max-width: 100%;
+  min-width: 2ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editable-title:hover {
+  box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), 0.10);
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+
+.editable-title[contenteditable="true"] {
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  cursor: text;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+/* Hide the legacy pills — theme rules still reference these selectors so we
+   keep the elements in the DOM but never reveal them. */
+.chat-title-row .status-pill,
+.chat-title-row .meta-pill {
+  display: none !important;
+}
+
+/* ─── Inline status indicator (next to the title) ──────────────────────── */
+
+.header-status-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-feature-settings: "tnum";
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: max-width 180ms var(--ease-in-out), opacity 180ms var(--ease-in-out);
+}
+
+.chat-header.is-stuck .header-status-inline {
+  /* In compact mode collapse to just the dot — keeps the visual cue
+     without crowding the slimmer title. */
+  padding: 0;
+  background: transparent;
+  max-width: 12px;
+}
+
+.chat-header.is-stuck .header-status-inline .header-status-text {
+  display: none;
+}
+
+.header-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ink-faint);
+  flex-shrink: 0;
+  transition: background 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
+}
+
+.header-status-inline[data-level="idle"] .header-status-dot       { background: var(--sage); }
+.header-status-inline[data-level="compacting"] .header-status-dot { background: var(--success); }
+.header-status-inline[data-level="error"] .header-status-dot      { background: var(--danger); }
+.header-status-inline[data-level="running"] .header-status-dot {
+  background: var(--accent);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--accent-strong) 40%, transparent);
+}
+
+/* Pulse only on running, opacity-only so it stays sharp at all DPRs. */
+.header-status-dot--pulse {
+  animation: header-status-pulse 1400ms ease-in-out infinite;
+}
+
+@keyframes header-status-pulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 0 color-mix(in srgb, var(--accent) 38%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--accent-strong) 40%, transparent);
+  }
+  60% {
+    box-shadow:
+      0 0 0 7px color-mix(in srgb, var(--accent) 0%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--accent-strong) 40%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-status-dot--pulse {
+    animation: none;
+  }
+}
+
+.header-status-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.header-status-segment {
+  display: inline-flex;
+  white-space: nowrap;
+}
+
+.header-status-segment + .header-status-segment::before {
+  content: "·";
+  margin: 0 4px 0 0;
+  color: var(--ink-faint);
+  opacity: 0.55;
+}
+
+.header-status-segment--level {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.header-status-inline[data-level="running"] .header-status-segment--level {
+  color: var(--accent-strong, var(--accent));
+}
+.header-status-inline[data-level="error"] .header-status-segment--level {
+  color: var(--danger);
+}
+.header-status-inline[data-level="compacting"] .header-status-segment--level {
+  color: var(--success);
+}
+
+.header-status-segment--cost,
+.header-status-segment--turns {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
+.header-status-segment--detail {
+  color: var(--ink-faint);
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}
+
+/* ─── Right rail (controls) ─────────────────────────────────────────────── */
+
+.chat-header-controls {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+/* ─── Mobile / narrow header ────────────────────────────────────────────── */
+
+@media (max-width: 980px) {
+  .chat-header {
+    padding: 6px 10px 4px;
+  }
+  .chat-title-row h1 {
+    font-size: 15px;
+  }
+  .header-status-inline {
+    max-width: 160px;
+  }
+}
+
+/* ─── Theme integration ─────────────────────────────────────────────────── */
+
+body[data-theme="noir"] .chat-header.is-stuck {
+  border-bottom-color: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 3px 0 -2px rgba(0, 0, 0, 0.6);
+}
+
+body[data-theme="noir"] .header-status-segment--level {
+  letter-spacing: 0.18em;
+}
+
+body[data-theme="carbon"] .header-status-dot--pulse {
+  animation: none;
+}
+
+body[data-theme="carbon"] .header-status-dot {
+  border-radius: 0;
+  width: 7px;
+  height: 7px;
+}
+
+body[data-theme="carbon"] .header-status-inline {
+  border-radius: 2px;
+}
+
+body[data-theme="carbon"] .chat-header.is-stuck {
+  border-bottom: 2px solid var(--accent);
+  box-shadow: 0 4px 0 rgba(250, 204, 21, 0.18);
+}
+
+body[data-theme="tokyo"] .header-status-inline[data-level="running"] .header-status-dot {
+  box-shadow:
+    0 0 10px rgba(187, 154, 247, 0.6),
+    0 0 0 1px rgba(187, 154, 247, 0.5);
+}
+
+body[data-theme="terminal"] .header-status-inline[data-level="running"] .header-status-dot {
+  box-shadow:
+    0 0 8px rgba(80, 255, 170, 0.6),
+    0 0 0 1px rgba(80, 255, 170, 0.4);
+}

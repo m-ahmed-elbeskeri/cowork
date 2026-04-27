@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const shortcuts = require('../renderer/shortcuts.js');
+import * as shortcuts from '../renderer/features/shortcuts/registry.js';
 
 test('parseBinding translates mod→meta on mac and ctrl elsewhere', () => {
   const mac = shortcuts.parseBinding('mod+k', 'mac');

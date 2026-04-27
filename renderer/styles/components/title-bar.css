@@ -1,0 +1,228 @@
+/* Custom in-app title bar.
+ *
+ * Replaces the OS-native window chrome (Electron BrowserWindow is created
+ * with `frame:false` — see main.js). The bar lives at the very top of the
+ * document, spans the full window width, and provides:
+ *   • A draggable region (-webkit-app-region: drag) so the user can move
+ *     the window by clicking-and-dragging anywhere on the empty middle.
+ *   • Sidebar toggle on the left — important on narrow viewports where
+ *     the sidebar collapses into a slide-over drawer.
+ *   • Window controls (minimize / maximize-restore / close) on the right.
+ *     On macOS we hide our controls (`titleBarStyle: 'hidden'` keeps the
+ *     traffic-light buttons), but the sidebar toggle remains useful.
+ *
+ * Anything inside the bar that should remain clickable (buttons, sidebar
+ * toggle) gets `.no-drag` to opt out of the drag region.
+ */
+
+:root {
+  --title-bar-height: 36px;
+}
+
+@media (max-width: 560px) {
+  :root {
+    --title-bar-height: 44px;
+  }
+}
+
+.title-bar {
+  position: relative;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  height: var(--title-bar-height);
+  padding: 0 4px 0 8px;
+  background: color-mix(in srgb, var(--bg-deep) 92%, var(--ink) 4%);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-app-region: drag;
+  app-region: drag;
+  flex-shrink: 0;
+  color: var(--ink-soft);
+}
+
+.title-bar-left,
+.title-bar-controls,
+.title-bar .no-drag {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.title-bar-drag {
+  flex: 1;
+  align-self: stretch;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.title-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+}
+
+.title-bar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: var(--tracking-tight);
+  line-height: 1;
+  pointer-events: none;
+}
+
+.title-bar-brand svg {
+  width: 14px;
+  height: 14px;
+}
+
+.title-bar-wordmark {
+  font-weight: 400;
+}
+
+.title-bar-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+
+.title-bar-icon-btn:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.title-bar-icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Hamburger is only relevant when the sidebar can be hidden. On wide
+   viewports the sidebar is always docked, so the button is decorative
+   noise — hide it. We toggle visibility via `body[data-sidebar="*"]`
+   below to keep the rule a single line at the breakpoint. */
+.title-bar-menu-btn {
+  display: none;
+}
+
+.title-bar-controls {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  gap: 0;
+  padding-left: 4px;
+}
+
+.title-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+
+.title-bar-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.title-bar-btn:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.title-bar-btn:active {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.title-bar-close:hover {
+  background: var(--danger);
+  color: #fff;
+}
+
+.title-bar-close:active {
+  background: var(--accent-strong, var(--danger));
+  color: #fff;
+}
+
+/* Maximize button: shows the "maximize" square by default and the
+   "restore" double-square when the window is maximized. The renderer
+   toggles `data-maximized` on the title bar in response to the IPC
+   maximized-changed event. */
+.title-bar-icon-restore {
+  display: none;
+}
+
+.title-bar[data-maximized="true"] .title-bar-icon-max {
+  display: none;
+}
+
+.title-bar[data-maximized="true"] .title-bar-icon-restore {
+  display: block;
+}
+
+/* macOS: the traffic-light buttons are kept by Electron (titleBarStyle:
+   'hidden'). Hide our right-side controls so we don't show two sets and
+   give the traffic lights room to breathe by indenting the left edge. */
+body[data-platform="darwin"] .title-bar-controls {
+  display: none;
+}
+
+body[data-platform="darwin"] .title-bar {
+  padding-left: 78px;
+}
+
+/* Inline drawer-mode trigger on narrow viewports. */
+@media (max-width: 980px) {
+  .title-bar-menu-btn {
+    display: inline-flex;
+  }
+}
+
+/* ─── Sidebar drawer (mobile / narrow) ───────────────────────────────────── */
+
+.sidebar-scrim {
+  position: fixed;
+  inset: var(--title-bar-height) 0 0 0;
+  background: rgba(0, 0, 0, 0.35);
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms var(--ease-out);
+  z-index: 40;
+}
+
+body[data-sidebar-drawer="open"] .sidebar-scrim {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Theme overrides — the title bar should adapt to dark themes that swap
+   --bg-deep without the developer having to remember to override here. */
+body[data-theme="noir"] .title-bar,
+body[data-theme="tokyo"] .title-bar,
+body[data-theme="terminal"] .title-bar,
+body[data-theme="carbon"] .title-bar {
+  background: color-mix(in srgb, var(--bg-deep) 80%, #000 14%);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}

@@ -1,0 +1,187 @@
+/*
+ * Terminal panel — embedded inside the workspace-review drawer's body.
+ *
+ * Layout:
+ *   .terminal-panel-host  — outer host element, fills its parent
+ *   .terminal-panel       — flex column: toolbar + status line + stage
+ *   .terminal-panel-stage — the xterm.js mount point (one .terminal-tab-host
+ *                           per tab, all stacked, only the active one
+ *                           displayed). xterm.js handles its own scrolling.
+ *
+ * The xterm.js stylesheet (@xterm/xterm/css/xterm.css) is imported by the
+ * panel module, so its rules are present alongside ours.
+ */
+
+.review-terminal-host {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.workspace-review-body:has(.review-terminal-host) {
+  position: relative;
+  padding: 0;
+}
+
+.terminal-panel-host {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+.terminal-panel {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg, #0b0d12);
+  color: var(--ink, #e6edf3);
+  font-family: inherit;
+}
+
+.terminal-panel-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--border-soft, rgba(255, 255, 255, 0.08));
+  background: var(--surface, rgba(255, 255, 255, 0.03));
+}
+
+.terminal-tab-strip {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.terminal-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-soft, rgba(230, 237, 243, 0.7));
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 80ms ease, border-color 80ms ease, color 80ms ease;
+}
+
+.terminal-tab:hover {
+  background: var(--surface-strong, rgba(255, 255, 255, 0.06));
+  color: var(--ink, #e6edf3);
+}
+
+.terminal-tab.active {
+  background: var(--surface-strong, rgba(255, 255, 255, 0.08));
+  border-color: var(--accent, #bf7743);
+  color: var(--ink, #e6edf3);
+}
+
+.terminal-tab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+  flex-shrink: 0;
+}
+
+.terminal-tab-dot-open    { background: #5fcf86; }
+.terminal-tab-dot-connecting,
+.terminal-tab-dot-reconnecting { background: #f1c971; animation: terminal-tab-pulse 1.4s ease-in-out infinite; }
+.terminal-tab-dot-exited  { background: #5a6376; }
+.terminal-tab-dot-error   { background: #ff6b8a; }
+
+@keyframes terminal-tab-pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.45; }
+}
+
+.terminal-tab-label {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.terminal-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 0.95rem;
+  line-height: 1;
+  color: var(--ink-soft, rgba(230, 237, 243, 0.6));
+  background: transparent;
+}
+
+.terminal-tab-close:hover {
+  background: rgba(255, 80, 80, 0.18);
+  color: #ff8a9a;
+}
+
+.terminal-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex-shrink: 0;
+}
+
+.terminal-panel-status {
+  padding: 0.25rem 0.65rem;
+  font-size: 0.75rem;
+  color: var(--ink-soft, rgba(230, 237, 243, 0.55));
+  border-bottom: 1px solid var(--border-soft, rgba(255, 255, 255, 0.05));
+  font-family: var(--mono, 'JetBrains Mono', 'Fira Code', monospace);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.terminal-panel-status:empty {
+  display: none;
+}
+
+.terminal-panel-stage {
+  flex: 1 1 auto;
+  position: relative;
+  min-height: 0;
+  background: #0b0d12;
+}
+
+.terminal-tab-host {
+  position: absolute;
+  inset: 0;
+  padding: 0.4rem 0.4rem 0.4rem 0.6rem;
+  background: #0b0d12;
+}
+
+.terminal-tab-host .xterm {
+  height: 100%;
+}
+
+.terminal-tab-host .xterm-viewport {
+  scrollbar-width: thin;
+}
+
+/* Light themes get a friendlier surrounding chrome — xterm itself swaps to
+ * the light palette via WorkspaceTerminalPanel.applyTheme. */
+body[data-theme="runner"] .terminal-panel,
+body[data-theme="runner"] .terminal-tab-host,
+body[data-theme="runner"] .terminal-panel-stage {
+  background: #fafaf7;
+  color: #1f2024;
+}
+
+body[data-theme="runner"] .terminal-panel-status {
+  color: rgba(31, 32, 36, 0.65);
+}

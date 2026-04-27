@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const plan = require('../renderer/edit-regenerate.js');
+import * as plan from '../renderer/lib/edit-regenerate.js';
 
 test('planEditRegenerate returns null when the target is not a user message', () => {
   const transcript = [

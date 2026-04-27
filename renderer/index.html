@@ -4,24 +4,63 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cowork</title>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' http://localhost:3001; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'">
-  <link rel="stylesheet" href="style.css">
-  <!-- marked v18.0.2 vendored locally — no CDN dependency (security: SRI/supply-chain) -->
-  <script src="vendor/marked.min.js"></script>
-  <!-- DOMPurify v3.4.1 vendored locally — XSS sanitization for marked output -->
-  <script src="vendor/dompurify.min.js"></script>
-  <script src="fuzzy.js"></script>
-  <script src="shortcuts.js"></script>
-  <script src="markdown-export.js"></script>
-  <script src="palette.js"></script>
-  <script src="shortcuts-panel.js"></script>
-  <script src="artifacts.js"></script>
-  <script src="artifacts-panel.js"></script>
-  <script src="minimap.js"></script>
-  <script src="edit-regenerate.js"></script>
-  <script src="subagents-panel.js"></script>
+  <!-- CSP is injected by the Electron main process (see main.js CSP_HEADER_VALUE)
+       so it can differ between dev (loose, Vite HMR friendly) and prod (strict).
+       Keeping a static meta tag here would force an intersection with that header
+       and break dev-mode WebSocket HMR on Vite. -->
+  <script type="module" src="./main.js"></script>
 </head>
-<body>
+<body data-sidebar-mode="chat">
+  <!-- In-app title bar — replaces the OS-native window chrome (frame:false in
+       main.js). The whole strip is a drag region except the controls and the
+       sidebar-toggle button on the left. The same bar also exposes the
+       sidebar toggle on narrow viewports so the sidebar can collapse to a
+       drawer when the window is too small to show it inline. -->
+  <div class="title-bar" id="titleBar" role="toolbar" aria-label="Window">
+    <div class="title-bar-left no-drag">
+      <button class="title-bar-icon-btn title-bar-menu-btn" type="button" id="titleBarMenuBtn" aria-label="Toggle sidebar" title="Toggle sidebar (Ctrl+B)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7"/>
+          <line x1="4" y1="12" x2="20" y2="12"/>
+          <line x1="4" y1="17" x2="20" y2="17"/>
+        </svg>
+      </button>
+      <span class="title-bar-brand" aria-hidden="true">
+        <svg viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="1" y="1" width="6" height="16" rx="2" fill="var(--accent)"/>
+          <rect x="9.5" y="1" width="7.5" height="7" rx="1.5" fill="var(--accent)" opacity="0.6"/>
+          <rect x="9.5" y="10" width="7.5" height="7" rx="1.5" fill="var(--accent)" opacity="0.35"/>
+        </svg>
+        <span class="title-bar-wordmark">cowork</span>
+      </span>
+    </div>
+    <div class="title-bar-drag" aria-hidden="true"></div>
+    <div class="title-bar-controls no-drag" id="titleBarControls">
+      <button class="title-bar-btn title-bar-min" type="button" id="winMinimizeBtn" aria-label="Minimize" title="Minimize">
+        <svg viewBox="0 0 12 12" aria-hidden="true">
+          <line x1="2" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <button class="title-bar-btn title-bar-max" type="button" id="winMaximizeBtn" aria-label="Maximize" title="Maximize">
+        <svg class="title-bar-icon-max" viewBox="0 0 12 12" aria-hidden="true">
+          <rect x="2.5" y="2.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/>
+        </svg>
+        <svg class="title-bar-icon-restore" viewBox="0 0 12 12" aria-hidden="true">
+          <rect x="3.5" y="2.5" width="6" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/>
+          <rect x="2.5" y="3.5" width="6" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/>
+        </svg>
+      </button>
+      <button class="title-bar-btn title-bar-close" type="button" id="winCloseBtn" aria-label="Close" title="Close">
+        <svg viewBox="0 0 12 12" aria-hidden="true">
+          <line x1="3" y1="3" x2="9" y2="9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+          <line x1="9" y1="3" x2="3" y2="9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <button class="sidebar-scrim" id="sidebarScrim" type="button" aria-hidden="true" tabindex="-1"></button>
+
   <div class="app-shell">
     <aside class="app-sidebar">
       <div class="sidebar-top">
@@ -33,7 +72,7 @@
           </svg>
         </span>
         <span class="brand-wordmark rail-hide">cowork</span>
-        <button class="rail-icon-btn" type="button" id="sidebarToggleBtn" title="Collapse sidebar (Ctrl+B)" aria-label="Toggle sidebar">
+        <button class="rail-icon-btn sidebar-collapse-btn" type="button" id="sidebarToggleBtn" title="Collapse sidebar (Ctrl+B)" aria-label="Toggle sidebar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <rect x="3" y="4" width="18" height="16" rx="2"/>
             <line x1="9" y1="4" x2="9" y2="20"/>
@@ -41,33 +80,54 @@
         </button>
       </div>
 
-      <button class="primary-sidebar-btn rail-compact" id="newChatBtn" title="New chat (Ctrl+N)">
+      <div class="sidebar-mode-row rail-hide">
+        <div class="sidebar-mode-switch" role="tablist" aria-label="Sidebar mode">
+          <button class="sidebar-mode-btn" type="button" id="sidebarProjectsModeBtn" data-sidebar-mode-value="projects" role="tab" aria-selected="false" title="Projects: folder-linked threads">
+            <svg class="sidebar-mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/>
+            </svg>
+            <span class="sidebar-mode-label">Projects</span>
+          </button>
+          <button class="sidebar-mode-btn" type="button" id="sidebarChatModeBtn" data-sidebar-mode-value="chat" role="tab" aria-selected="true" title="Threads: standalone threads">
+            <svg class="sidebar-mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M21 14a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/>
+            </svg>
+            <span class="sidebar-mode-label">Threads</span>
+          </button>
+        </div>
+      </div>
+
+      <button class="primary-sidebar-btn rail-compact" id="newChatBtn" title="New thread (Ctrl+N)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="width:14px;height:14px;flex-shrink:0">
           <line x1="12" y1="5" x2="12" y2="19"/>
           <line x1="5" y1="12" x2="19" y2="12"/>
         </svg>
-        <span class="rail-label">New chat</span>
+        <span class="rail-label">New thread</span>
         <span class="button-hint rail-hide">Ctrl+N</span>
       </button>
 
-      <div class="search-card rail-hide">
+      <button class="secondary-btn sidebar-board-btn rail-compact" id="workspaceReviewBtn" title="Open kanban board">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="width:15px;height:15px;flex-shrink:0">
+          <rect x="3" y="4" width="5" height="16" rx="1.5"/>
+          <rect x="9.5" y="4" width="5" height="16" rx="1.5"/>
+          <rect x="16" y="4" width="5" height="16" rx="1.5"/>
+        </svg>
+        <span class="rail-label">Board</span>
+      </button>
+
+      <div class="search-card sidebar-search-panel rail-hide" data-sidebar-mode-panel="chat">
         <input
           id="chatSearchInput"
           class="sidebar-search"
           type="text"
-          placeholder="Search chats and messages…"
+          placeholder="Search threads and messages…"
         >
       </div>
 
       <div class="sidebar-scroll rail-hide">
-        <section class="sidebar-section collapsible" data-panel-id="projects">
+        <section class="sidebar-section sidebar-mode-panel" data-sidebar-mode-panel="projects">
           <div class="sidebar-section-head">
-            <button class="section-toggle" type="button" data-panel-toggle="projects">
-              <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="6 9 12 15 18 9"/>
-              </svg>
-              <h2>Projects</h2>
-            </button>
+            <h2>Projects</h2>
             <button class="ghost-icon-btn" id="newProjectBtn" title="Create project">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                 <line x1="12" y1="5" x2="12" y2="19"/>
@@ -80,15 +140,10 @@
           </div>
         </section>
 
-        <section class="sidebar-section collapsible" data-panel-id="recent">
+        <section class="sidebar-section sidebar-section-fill sidebar-mode-panel" data-sidebar-mode-panel="chat">
           <div class="sidebar-section-head">
-            <button class="section-toggle" type="button" data-panel-toggle="recent">
-              <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="6 9 12 15 18 9"/>
-              </svg>
-              <h2 id="recentHeading">Chats</h2>
-            </button>
-            <button class="ghost-icon-btn" id="newStandaloneChatBtn" title="New standalone chat">
+            <h2 id="recentHeading">Threads</h2>
+            <button class="ghost-icon-btn" id="newStandaloneChatBtn" title="New standalone thread">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                 <line x1="12" y1="5" x2="12" y2="19"/>
                 <line x1="5" y1="12" x2="19" y2="12"/>
@@ -103,6 +158,22 @@
 
       <div class="sidebar-spacer rail-only"></div>
 
+      <button class="secondary-btn sidebar-profiles-btn rail-compact" id="profilesBtn" title="Agent profiles">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="width:15px;height:15px;flex-shrink:0;opacity:0.75">
+          <path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/>
+          <path d="M9 12l2 2 4-5"/>
+        </svg>
+        <span class="rail-label">Profiles</span>
+      </button>
+
+      <button class="secondary-btn sidebar-automations-btn rail-compact" id="automationsBtn" title="Schedules — run prompts on a schedule">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="width:15px;height:15px;flex-shrink:0;opacity:0.75">
+          <circle cx="12" cy="12" r="9"/>
+          <polyline points="12 7 12 12 15 14"/>
+        </svg>
+        <span class="rail-label">Schedules</span>
+      </button>
+
       <button class="secondary-btn sidebar-settings-btn rail-compact" id="settingsBtn" title="Settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" style="width:15px;height:15px;flex-shrink:0;opacity:0.7">
           <circle cx="12" cy="12" r="3"/>
@@ -113,52 +184,214 @@
     </aside>
 
     <main class="chat-stage">
-      <header class="chat-header">
-        <div class="chat-header-copy">
-          <div class="chat-title-row">
-            <h1 class="editable-title" id="sessionTitle" contenteditable="false" spellcheck="false">New chat</h1>
-            <span class="status-pill status-draft hidden" id="sessionStatus">Draft</span>
-            <span class="meta-pill hidden" id="sessionWorkspacePill"></span>
+      <header class="chat-header" id="chatHeader" data-stuck="false">
+        <!-- Row 1 — micro context strip: folder › branch · changes. Hidden
+             for standalone threads. Compact (16px tall) so the title row
+             stays the dominant element. -->
+        <div class="chat-header-context hidden" id="headerBreadcrumb" aria-label="Workspace context"></div>
+
+        <!-- Row 2 — the title row. Editable title + an inline status
+             indicator on the left; primary commit + branch picker +
+             overflow on the right. Click the title to rename — no pencil
+             button, no kebab menu. T3-chat clean. -->
+        <div class="chat-header-row">
+          <div class="chat-header-copy">
+            <div class="chat-title-row">
+              <h1 class="editable-title" id="sessionTitle" contenteditable="false" spellcheck="false" title="Click to rename">New thread</h1>
+              <span class="header-status-inline hidden" id="headerStatusLine" aria-live="polite">
+                <span class="header-status-dot" id="headerStatusDot" aria-hidden="true"></span>
+                <span class="header-status-text" id="headerStatusText"></span>
+              </span>
+              <span class="status-pill status-draft hidden" id="sessionStatus" aria-hidden="true">Draft</span>
+              <span class="meta-pill hidden" id="sessionWorkspacePill" aria-hidden="true"></span>
+              <button type="button" class="presentations-chip hidden" id="presentationsChip" title="Open a presentation"></button>
+              <button type="button" class="documents-chip hidden" id="documentsChip" title="Open a document">
+                <span data-role="documents-chip-label"></span>
+              </button>
+              <!-- Live Office sessions pill — populated by features/office-handoff/handoff.js
+                   from the polled /api/office/connections endpoint. Hidden when no
+                   add-ins are connected. -->
+              <span class="office-connection-pill-host hidden" id="officeConnectionPill" aria-live="polite"></span>
+              <!-- Backend reconnect pill — populated by features/connection/connection.js
+                   when refreshActiveSession or the SSE EventSource observes a
+                   network failure (dev `node --watch` bounce, ERR_CONNECTION_REFUSED
+                   race, etc.). Hidden in the connected state so the header stays
+                   compact on the happy path. -->
+              <span class="connection-pill-host hidden" id="connectionPill" aria-live="polite"></span>
+            </div>
+          </div>
+
+          <div class="chat-header-controls">
+            <div class="git-toolbar hidden" id="gitToolbar" aria-label="Git actions">
+              <button class="ghost-icon-btn git-action-btn" id="gitCommitBtn" type="button" title="Commit changes">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3"/>
+                  <line x1="3" y1="12" x2="9" y2="12"/>
+                  <line x1="15" y1="12" x2="21" y2="12"/>
+                </svg>
+                <span class="git-action-label">Commit</span>
+                <span class="git-action-badge hidden" id="gitDirtyBadge" aria-hidden="true"></span>
+              </button>
+              <div class="branch-picker" id="branchPicker">
+                <button class="branch-picker-btn" id="branchPickerBtn" type="button" aria-haspopup="menu" aria-expanded="false" title="Switch branch">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                    <circle cx="6" cy="5" r="1.6"/>
+                    <circle cx="6" cy="19" r="1.6"/>
+                    <circle cx="18" cy="9" r="1.6"/>
+                    <path d="M6 6.6v10.8"/>
+                    <path d="M6 13.5c0-3.5 12-1.6 12-5"/>
+                  </svg>
+                  <span class="branch-picker-name" id="branchPickerName">main</span>
+                  <svg class="branch-picker-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </button>
+                <div class="branch-picker-menu hidden" id="branchPickerMenu" role="menu" aria-label="Branches"></div>
+              </div>
+              <button class="ghost-icon-btn git-action-btn git-more-btn" id="gitMoreBtn" type="button" aria-haspopup="menu" aria-expanded="false" title="More git actions">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <circle cx="12" cy="6" r="1.6"/>
+                  <circle cx="12" cy="12" r="1.6"/>
+                  <circle cx="12" cy="18" r="1.6"/>
+                </svg>
+              </button>
+              <div class="git-more-menu hidden" id="gitMoreMenu" role="menu" aria-label="More git actions">
+                <button class="git-menu-item" id="gitPushBtn" type="button" role="menuitem">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                    <path d="M12 5v12"/>
+                    <polyline points="6 11 12 5 18 11"/>
+                    <line x1="4" y1="20" x2="20" y2="20"/>
+                  </svg>
+                  <span class="git-menu-label">Push</span>
+                  <span class="git-menu-hint">to origin</span>
+                </button>
+                <button class="git-menu-item" id="gitPrBtn" type="button" role="menuitem">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                    <circle cx="6" cy="5" r="1.6"/>
+                    <circle cx="6" cy="19" r="1.6"/>
+                    <circle cx="18" cy="19" r="1.6"/>
+                    <path d="M6 6.6v10.8"/>
+                    <path d="M18 17.4V8.5"/>
+                    <polyline points="15 11 18 8 21 11"/>
+                  </svg>
+                  <span class="git-menu-label">Pull request</span>
+                  <span class="git-menu-hint">open draft</span>
+                </button>
+                <button class="git-menu-item" id="gitDiffToggleBtn" type="button" role="menuitem">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                    <path d="M10 3 4 9l6 6"/>
+                    <path d="M14 21l6-6-6-6"/>
+                  </svg>
+                  <span class="git-menu-label">Diff panel</span>
+                  <span class="git-menu-hint">toggle</span>
+                </button>
+                <div class="git-menu-divider" role="separator"></div>
+                <button class="git-menu-item" id="gitNewBranchBtn" type="button" role="menuitem">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                    <line x1="12" y1="5" x2="12" y2="19"/>
+                    <line x1="5" y1="12" x2="19" y2="12"/>
+                  </svg>
+                  <span class="git-menu-label">New branch…</span>
+                </button>
+              </div>
+            </div>
+            <!-- Browser dock toggle. Lives on the far right of the header
+                 controls so it's reachable regardless of which controls
+                 (git toolbar, model picker, etc.) are visible. The same
+                 chat owns its browser; the dock streams its live view. -->
+            <button class="ghost-icon-btn header-browser-btn" id="browserDockToggleBtn" type="button" title="Open browser dock" aria-label="Open browser dock" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2"/>
+                <line x1="3" y1="9" x2="21" y2="9"/>
+                <circle cx="6.5" cy="6.5" r="0.5" fill="currentColor"/>
+                <circle cx="9" cy="6.5" r="0.5" fill="currentColor"/>
+                <circle cx="11.5" cy="6.5" r="0.5" fill="currentColor"/>
+              </svg>
+              <span class="header-browser-label">Browser</span>
+            </button>
           </div>
         </div>
       </header>
 
+
       <section class="conversation-stage">
         <div class="welcome-view" id="welcomeView">
           <div class="hero-card">
-            <h2>Ready when you are.</h2>
+            <h2 id="welcomeHeadline">Ready when you are.</h2>
             <p id="welcomeContext">
               Type a message below to begin.
             </p>
-            <div class="starter-prompts" id="starterPrompts">
-              <button class="starter-prompt-btn" type="button" data-starter="Explore my codebase and give me a clear summary of how it's structured — the main directories, key files, and how the pieces fit together.">
-                <svg class="starter-prompt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-                <span class="starter-prompt-copy">
-                  <span class="starter-prompt-label">Explore my codebase</span>
-                  <span class="starter-prompt-hint">Map structure, key files, and how pieces connect</span>
-                </span>
-              </button>
-              <button class="starter-prompt-btn" type="button" data-starter="Help me debug this issue: ">
-                <svg class="starter-prompt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                <span class="starter-prompt-copy">
-                  <span class="starter-prompt-label">Debug an issue</span>
-                  <span class="starter-prompt-hint">Trace errors to root cause and get a fix</span>
-                </span>
-              </button>
-              <button class="starter-prompt-btn" type="button" data-starter="Review my code for bugs, performance issues, security concerns, and improvements. Be thorough and specific.">
-                <svg class="starter-prompt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/><line x1="9" y1="11" x2="11" y2="11"/></svg>
-                <span class="starter-prompt-copy">
-                  <span class="starter-prompt-label">Review my code</span>
-                  <span class="starter-prompt-hint">Bugs, security gaps, and concrete improvements</span>
-                </span>
-              </button>
-              <button class="starter-prompt-btn" type="button" data-starter="Help me plan and implement a new feature: ">
-                <svg class="starter-prompt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                <span class="starter-prompt-copy">
-                  <span class="starter-prompt-label">Plan a feature</span>
-                  <span class="starter-prompt-hint">Break requirements into a concrete implementation</span>
-                </span>
-              </button>
+            <div class="starter-prompts" id="starterPrompts" role="group" aria-label="Starter prompts"></div>
+            <!-- Welcome tools: extensible row of "open an editor" entry points
+                 surfaced inside the hero-card. The presentation and document
+                 editors used to live in the composer footer; they were only
+                 eligible on an empty chat (same condition as the welcome
+                 view itself), so moving them here is functionally
+                 equivalent and gives them more affordance. The wraps below
+                 keep their original ids and class names so the existing
+                 sync / event handlers in main.js + features/{ppt,doc}-editor
+                 keep working unchanged — only the layout has moved. -->
+            <div class="welcome-tools" id="welcomeTools" role="group" aria-label="Open an editor">
+              <div class="ppt-composer-wrap">
+                <button class="welcome-tool-btn" type="button" id="pptEditorBtn" aria-haspopup="menu" aria-expanded="false">
+                  <svg class="welcome-tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="13" rx="1.5"/>
+                    <path d="M7 21h10"/>
+                    <path d="M12 17v4"/>
+                    <path d="M7 9h6"/>
+                    <path d="M7 12h10"/>
+                  </svg>
+                  <span class="welcome-tool-copy">
+                    <span class="welcome-tool-label">Presentation editor</span>
+                    <span class="welcome-tool-hint">Build a slide deck with AI in the in-app editor</span>
+                  </span>
+                </button>
+                <div class="ppt-composer-menu hidden" id="pptComposerMenu" role="menu" aria-hidden="true">
+                  <button type="button" class="ppt-composer-menu-item" id="pptComposerMenuNew" role="menuitem">
+                    <span class="ppt-composer-menu-title">New presentation</span>
+                    <span class="ppt-composer-menu-hint">Start a blank deck and edit with AI in the in-app editor</span>
+                  </button>
+                  <button type="button" class="ppt-composer-menu-item" id="pptComposerMenuOpen" role="menuitem">
+                    <span class="ppt-composer-menu-title">Edit existing presentation</span>
+                    <span class="ppt-composer-menu-hint">Open one in the in-app editor (no Office required)</span>
+                  </button>
+                  <div class="composer-menu-divider" role="separator" aria-hidden="true"></div>
+                  <button type="button" class="ppt-composer-menu-item office-handoff-item" id="pptComposerMenuOffice" role="menuitem">
+                    <span class="ppt-composer-menu-title">Edit in real PowerPoint <span class="composer-menu-badge">live sidebar</span></span>
+                    <span class="ppt-composer-menu-hint">Opens the file in PowerPoint with the Cowork chat sidebar — needs the add-in sideloaded</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="doc-composer-wrap">
+                <button class="welcome-tool-btn" type="button" id="docEditorBtn" aria-haspopup="menu" aria-expanded="false">
+                  <svg class="welcome-tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                    <line x1="8" y1="13" x2="16" y2="13"/>
+                    <line x1="8" y1="17" x2="14" y2="17"/>
+                  </svg>
+                  <span class="welcome-tool-copy">
+                    <span class="welcome-tool-label">Document editor</span>
+                    <span class="welcome-tool-hint">Draft a Word document with AI in the in-app editor</span>
+                  </span>
+                </button>
+                <div class="doc-composer-menu hidden" id="docComposerMenu" role="menu" aria-hidden="true">
+                  <button type="button" class="doc-composer-menu-item" id="docComposerMenuNew" role="menuitem">
+                    <span class="doc-composer-menu-title">New document</span>
+                    <span class="doc-composer-menu-hint">Start a blank .docx and edit with AI in the in-app editor</span>
+                  </button>
+                  <button type="button" class="doc-composer-menu-item" id="docComposerMenuOpen" role="menuitem">
+                    <span class="doc-composer-menu-title">Edit existing document</span>
+                    <span class="doc-composer-menu-hint">Open one in the in-app editor (no Office required)</span>
+                  </button>
+                  <div class="composer-menu-divider" role="separator" aria-hidden="true"></div>
+                  <button type="button" class="doc-composer-menu-item office-handoff-item" id="docComposerMenuOffice" role="menuitem">
+                    <span class="doc-composer-menu-title">Edit in real Word <span class="composer-menu-badge">live sidebar</span></span>
+                    <span class="doc-composer-menu-hint">Opens the file in Word with the Cowork chat sidebar — needs the add-in sideloaded</span>
+                  </button>
+                </div>
+              </div>
             </div>
             <button class="link-btn welcome-new-chat-link" id="welcomeNewChatBtn" type="button">Or start a blank chat</button>
           </div>
@@ -172,6 +405,15 @@
           <button type="button" class="search-bar-close" id="conversationSearchClose" title="Close (Esc)">✕</button>
         </div>
         <div class="messages-container hidden" id="messagesContainer"></div>
+        <section class="ppt-editor-panel hidden" id="pptEditorPanel" aria-label="Presentation editor">
+          <div class="ppt-editor-mount" id="pptEditorMount"></div>
+        </section>
+        <section class="doc-editor-panel hidden" id="docEditorPanel" aria-label="Document editor">
+          <div class="doc-editor-mount" id="docEditorMount"></div>
+        </section>
+        <section class="schedules-panel hidden" id="schedulesPanel" aria-label="Schedules">
+          <div class="schedules-mount" id="schedulesMount"></div>
+        </section>
       </section>
 
       <div class="floating-panels">
@@ -226,6 +468,16 @@
                 <select id="thinkingSelect"></select>
               </label>
 
+              <label class="composer-select" title="Agent profile">
+                <span class="composer-select-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/>
+                    <path d="M9 12l2 2 4-5"/>
+                  </svg>
+                </span>
+                <select id="agentProfileSelect"></select>
+              </label>
+
               <button class="composer-icon-btn" type="button" id="attachBtn" title="Attach file or image">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                   <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
@@ -246,11 +498,18 @@
                 <span class="composer-icon-btn-count hidden" id="skillsOffCount">0</span>
               </button>
 
+              <!-- The presentation + document editor entry points moved into
+                   the welcome hero-card (#welcomeTools above). They were
+                   only eligible on an empty chat anyway — the same gate
+                   that decides when the welcome view is visible — so the
+                   move costs nothing in reachability and gives them a
+                   real label and hint instead of an icon-only chip. -->
               <div class="stats-popover-wrap">
                 <button class="stats-chip" type="button" id="statsChip" aria-haspopup="true" aria-expanded="false" title="Session stats">
                   <span class="stats-chip-ctx">
                     <span class="stats-chip-bar"><span class="stats-chip-fill" id="statsChipFill"></span></span>
                     <span class="stats-chip-pct" id="statsChipPct">0%</span>
+                    <span class="stats-chip-tokens" id="statsChipTokens" aria-hidden="true">-- tok</span>
                   </span>
                 </button>
                 <div class="stats-popover hidden" id="statsPopover" role="dialog" aria-label="Session stats">
@@ -301,7 +560,7 @@
       <div class="modal-header">
         <div>
           <h2>Tools</h2>
-          <p class="modal-subhead">Toggle which tools this chat is allowed to call.</p>
+          <p class="modal-subhead">Toggle which tools this thread is allowed to call.</p>
         </div>
         <button class="ghost-icon-btn" id="toolsModalClose" title="Close">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -343,7 +602,7 @@
   <div class="modal-overlay hidden" id="projectModal">
     <div class="modal-card">
       <div class="modal-header">
-        <h2>Create project</h2>
+        <h2 id="projectModalTitle">Create project</h2>
         <button class="ghost-icon-btn" id="projectModalClose" title="Close project dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <line x1="18" y1="6" x2="6" y2="18"/>
@@ -353,23 +612,214 @@
       </div>
 
       <form class="modal-form" id="projectForm">
+        <div class="modal-field" id="projectFolderField">
+          <span class="modal-field-label">Project folder</span>
+          <button type="button" class="folder-picker-btn" id="projectFolderPickBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"/>
+            </svg>
+            <span class="folder-picker-btn-label" id="projectFolderPickLabel">Choose folder…</span>
+          </button>
+          <input id="projectPathInput" type="hidden" value="">
+        </div>
+
         <label class="modal-field">
-          <span>Project name</span>
+          <span class="modal-field-label">Project name</span>
           <input id="projectTitleInput" type="text" placeholder="Marketing site refresh" required>
         </label>
 
-        <label class="modal-field">
-          <span>Folder path (optional)</span>
-          <input id="projectPathInput" type="text" placeholder="C:\Users\A\Documents\my-project">
-        </label>
+        <fieldset class="modal-field modal-field-types" id="projectTypesGroup">
+          <legend class="modal-field-label">Project type</legend>
+          <p class="modal-field-hint">Pick one or more — features and prompts adapt to your selection.</p>
+          <div class="project-type-chips" id="projectTypeChips" role="group" aria-label="Project types"></div>
+        </fieldset>
 
-        <p class="modal-note">Leave the path blank to create a project without linking a folder.</p>
+        <details class="modal-field modal-advanced" id="projectFeaturesGroup">
+          <summary class="modal-advanced-summary">
+            <span class="modal-advanced-label">Advanced — feature toggles</span>
+            <span class="modal-advanced-hint">Override what the selected types show.</span>
+          </summary>
+          <div class="project-features-list" id="projectFeaturesList"></div>
+        </details>
+
+        <p class="modal-note" id="projectModalNote">Each project is bound to a folder on disk. If the folder is a git repo, we'll automatically run it on a fresh <code>cowork/&lt;slug&gt;</code> worktree branch so it stays isolated from your main checkout.</p>
 
         <div class="modal-actions">
           <button type="button" class="secondary-btn" id="projectCancelBtn">Cancel</button>
-          <button type="submit" class="primary-btn">Create project</button>
+          <button type="submit" class="primary-btn" id="projectSubmitBtn" disabled>Create project</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay hidden" id="commitModal">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <div>
+          <h2>Commit changes</h2>
+          <p class="modal-subhead">Stage and commit your changes to <code id="commitModalBranch">main</code>.</p>
+        </div>
+        <button class="ghost-icon-btn" id="commitModalClose" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <form class="modal-form" id="commitForm">
+        <label class="modal-field">
+          <span class="modal-field-label">Commit message</span>
+          <textarea id="commitMessageInput" rows="4" placeholder="Subject line, then a blank line, then the body" required></textarea>
+        </label>
+        <label class="modal-field modal-field-check">
+          <input id="commitAddAllInput" type="checkbox" checked>
+          <span class="modal-field-check-copy">
+            <span class="modal-field-check-label">Stage all changes (<code>git add -A</code>)</span>
+            <span class="modal-field-check-hint">Untick to commit only what you've already staged from a terminal.</span>
+          </span>
+        </label>
+        <div class="commit-files">
+          <span class="modal-field-label">Files to commit</span>
+          <pre class="commit-files-list" id="commitFilesList">No changes detected.</pre>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="secondary-btn" id="commitCancelBtn">Cancel</button>
+          <button type="submit" class="primary-btn" id="commitSubmitBtn">Commit</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay hidden" id="branchModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2>Create branch</h2>
+          <p class="modal-subhead">Branch off the current tip or pick a base.</p>
+        </div>
+        <button class="ghost-icon-btn" id="branchModalClose" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <form class="modal-form" id="branchForm">
+        <label class="modal-field">
+          <span class="modal-field-label">Branch name</span>
+          <input id="branchNameInput" type="text" placeholder="feature/login-flow" required pattern="[A-Za-z0-9._/\-]+" autocomplete="off">
+        </label>
+        <label class="modal-field">
+          <span class="modal-field-label">Base branch</span>
+          <select id="branchBaseSelect"></select>
+        </label>
+        <label class="modal-field modal-field-check">
+          <input id="branchCheckoutInput" type="checkbox" checked>
+          <span class="modal-field-check-copy">
+            <span class="modal-field-check-label">Switch to it after creating</span>
+            <span class="modal-field-check-hint">Untick to leave the new branch unchecked-out.</span>
+          </span>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="secondary-btn" id="branchCancelBtn">Cancel</button>
+          <button type="submit" class="primary-btn" id="branchSubmitBtn">Create branch</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay hidden" id="pushModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2>Push to origin</h2>
+          <p class="modal-subhead" id="pushModalSubhead">Choose how to push the current branch.</p>
+        </div>
+        <button class="ghost-icon-btn" id="pushModalClose" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <form class="modal-form" id="pushForm">
+        <p class="modal-note" id="pushNoUpstreamNote">
+          This branch has no upstream yet. Pushing with <code>--set-upstream</code> creates one on
+          <code>origin</code> so future pushes don't need this confirmation.
+        </p>
+        <label class="modal-field modal-field-check">
+          <input id="pushSetUpstreamInput" type="checkbox" checked>
+          <span class="modal-field-check-copy">
+            <span class="modal-field-check-label">Set upstream (<code>git push -u</code>)</span>
+            <span class="modal-field-check-hint">Required for the first push of a new branch.</span>
+          </span>
+        </label>
+        <label class="modal-field modal-field-check">
+          <input id="pushForceInput" type="checkbox">
+          <span class="modal-field-check-copy">
+            <span class="modal-field-check-label">Force with lease</span>
+            <span class="modal-field-check-hint">Uses <code>--force-with-lease</code>. Safer than <code>--force</code> but still rewrites remote history — only tick if you know.</span>
+          </span>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="secondary-btn" id="pushCancelBtn">Cancel</button>
+          <button type="submit" class="primary-btn" id="pushSubmitBtn">Push</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="settings-overlay hidden" id="profilesOverlay">
+    <div class="settings-panel profiles-panel-shell">
+      <div class="settings-header">
+        <div>
+          <h2>Agent profiles</h2>
+          <p class="modal-subhead">Profiles apply to new threads. Each one can pin a thinking level and add profile-specific instructions.</p>
+        </div>
+        <button class="ghost-icon-btn" id="profilesCloseBtn" title="Close profiles">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="settings-body profiles-body">
+        <div class="profiles-grid" id="profilesGrid"></div>
+
+        <form class="profile-form" id="profileForm" autocomplete="off">
+          <div class="profile-form-head">
+            <h3 id="profileFormTitle">New profile</h3>
+            <button type="button" class="link-btn profile-form-reset" id="profileFormResetBtn" hidden>Cancel edit</button>
+          </div>
+          <input type="hidden" id="profileIdInput" value="">
+          <label class="modal-field">
+            <span class="modal-field-label">Name</span>
+            <input id="profileNameInput" type="text" placeholder="e.g. Architect" required maxlength="80">
+          </label>
+          <label class="modal-field">
+            <span class="modal-field-label">Description</span>
+            <input id="profileDescriptionInput" type="text" placeholder="When should this profile be used?" maxlength="160">
+          </label>
+          <label class="modal-field">
+            <span class="modal-field-label">Thinking level</span>
+            <select id="profileThinkingSelect">
+              <option value="">Default — use the model's normal setting</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </label>
+          <label class="modal-field">
+            <span class="modal-field-label">System instructions</span>
+            <textarea id="profileSystemPromptInput" rows="6" placeholder="Extra instructions appended to the system prompt for this profile."></textarea>
+          </label>
+          <div class="modal-actions">
+            <button type="button" class="danger-btn profile-delete-btn" id="profileDeleteBtn" hidden>Delete profile</button>
+            <button type="submit" class="primary-btn" id="profileSubmitBtn">Save profile</button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 
@@ -403,6 +853,15 @@
           </svg>
           Appearance
         </button>
+        <button class="settings-tab" role="tab" aria-selected="false" aria-controls="stab-browser" id="stab-btn-browser" data-tab="browser">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2"/>
+            <line x1="3" y1="9" x2="21" y2="9"/>
+            <circle cx="7" cy="6.5" r="0.6" fill="currentColor"/>
+            <circle cx="10" cy="6.5" r="0.6" fill="currentColor"/>
+          </svg>
+          Browser
+        </button>
         <button class="settings-tab" role="tab" aria-selected="false" aria-controls="stab-environment" id="stab-btn-environment" data-tab="environment">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <rect x="2" y="3" width="20" height="14" rx="2"/>
@@ -419,8 +878,8 @@
           <div class="settings-toggle-list">
             <label class="settings-toggle-row" for="settingAutoTitle">
               <div class="settings-toggle-copy">
-                <strong>Auto-title chats</strong>
-                <span>Name each new chat from its first exchange. Runs once per session.</span>
+                <strong>Auto-title threads</strong>
+                <span>Name each new thread from its first exchange. Runs once per session.</span>
               </div>
               <button type="button" class="toggle-switch on" id="settingAutoTitle" role="switch" aria-checked="true" aria-labelledby="settingAutoTitleLabel">
                 <span class="toggle-thumb"></span>
@@ -443,16 +902,73 @@
           <div class="theme-grid" id="themeGrid"></div>
         </div>
 
+        <div class="settings-tab-panel hidden" id="stab-browser" role="tabpanel" aria-labelledby="stab-btn-browser">
+          <p class="settings-hint">Pick which browser the agent drives. Cowork auto-detects what's installed on your machine and only shows those options.</p>
+
+          <!-- Card picker — populated dynamically by
+               features/settings/browser-settings.js after the
+               /api/browser/installed probe returns. The grid renders one
+               card per installed browser (Chrome / Edge with logos
+               sourced from svgl.app and bundled under
+               renderer/assets/browsers/) plus an always-present "built-in
+               browser" card. Each external card carries an inline
+               "open in incognito" toggle that's only visible when that
+               card is selected. -->
+          <div
+            class="browser-card-grid"
+            id="settingsBrowserCards"
+            role="radiogroup"
+            aria-label="Browser to use"
+            data-state="probing"
+          >
+            <p class="browser-card-empty" id="settingsBrowserStatus">Probing for installed browsers…</p>
+          </div>
+
+          <div class="settings-danger-zone">
+            <p class="settings-hint">Wipe all cookies and saved sessions in the in-editor browser working dirs. Per-chat browsers are unaffected.</p>
+            <button type="button" class="secondary-btn" id="settingsBrowserClearBtn">Clear browser data</button>
+          </div>
+        </div>
+
         <div class="settings-tab-panel hidden" id="stab-environment" role="tabpanel" aria-labelledby="stab-btn-environment">
           <p class="settings-hint">Environment switching now happens inline from the composer with <code>/remote</code> and <code>/local</code>.</p>
           <p class="settings-current-url" id="currentServerUrl">http://localhost:3001</p>
+          <div class="settings-danger-zone">
+            <p class="settings-hint">Permanently delete all projects, chat history, and local preferences. The app will reload.</p>
+            <button type="button" class="danger-btn" id="resetDataBtn">Reset all data</button>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
   <div class="toast-region" id="toastRegion"></div>
+  <div class="context-menu-mount hidden" id="contextMenuMount" role="presentation"></div>
 
-  <script src="renderer.js"></script>
+  <dialog id="pptPickerDialog" class="ppt-picker-dialog">
+    <div class="ppt-picker-card">
+      <header class="ppt-picker-header">
+        <h2>Open a presentation</h2>
+        <button type="button" class="ppt-picker-close" id="pptPickerClose" aria-label="Close">×</button>
+      </header>
+      <div class="ppt-picker-list" id="pptPickerList" role="list"></div>
+    </div>
+  </dialog>
+
+  <!-- Mount point for the editor's save-as / discard-changes dialogs.
+       dialogs.js writes <dialog> markup into here on demand. -->
+  <div id="pptDialogRoot" class="ppt-dialog-root"></div>
+
+  <dialog id="docPickerDialog" class="doc-picker-dialog">
+    <div class="doc-picker-card">
+      <header class="doc-picker-header">
+        <h2>Open a document</h2>
+        <button type="button" class="doc-picker-close" id="docPickerClose" aria-label="Close">×</button>
+      </header>
+      <div class="doc-picker-list" id="docPickerList" role="list"></div>
+    </div>
+  </dialog>
+
+  <div id="docDialogRoot" class="doc-dialog-root"></div>
 </body>
 </html>

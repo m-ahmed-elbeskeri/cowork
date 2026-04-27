@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const md = require('../renderer/markdown-export.js');
+import * as md from '../renderer/lib/markdown.js';
 
 test('transcriptToMarkdown produces a clean, deterministic document', () => {
   const transcript = [

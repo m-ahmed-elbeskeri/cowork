@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Cowork add-in icon. The Office ribbon scales this to 16/32/80 px so
+  details below ~2 px don't render. The mark is a stylised "spark" + the
+  underlying document edge, hinting at AI editing a real file.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" fill="none">
+  <rect width="80" height="80" rx="14" fill="#bf7743"/>
+  <path d="M22 18h26l12 12v32a4 4 0 0 1-4 4H22a4 4 0 0 1-4-4V22a4 4 0 0 1 4-4Z"
+        fill="#fff" fill-opacity="0.94"/>
+  <path d="M48 18v12h12" stroke="#bf7743" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <g stroke="#bf7743" stroke-width="3" stroke-linecap="round">
+    <path d="M40 38v6M40 56v6M28 50h6M46 50h6M32 42l3 3M48 42l-3 3M32 58l3-3M48 58l-3-3"/>
+  </g>
+  <circle cx="40" cy="50" r="3" fill="#bf7743"/>
+</svg>

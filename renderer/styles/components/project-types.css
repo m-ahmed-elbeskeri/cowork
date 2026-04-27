@@ -1,0 +1,285 @@
+/*
+ * project-types.css — feature-gating + chip / override visuals for the
+ * per-workspace projectTypes + featureOverrides system.
+ *
+ * Two layers:
+ *
+ *  1. Body-class feature gating. Each gateable feature gets a feat-on-X /
+ *     feat-off-X class on <body> (set by main.js renderAll() →
+ *     reconcileProjectTypeBodyState() from renderer/lib/project-types.js).
+ *     Rules below hide elements whose `data-feature="<key>"` attribute (or
+ *     known DOM id) is gated off.
+ *
+ *  2. Project-type chip + tri-state override controls used by the project
+ *     modal. The HTML is produced by renderer/lib/project-modal-controls.js.
+ *
+ * Adding a new gateable feature? In addition to wiring it through the
+ * resolver and FEATURE_KEYS:
+ *   - Annotate the affected DOM element(s) with `data-feature="<key>"`
+ *   - Add a `body.feat-off-<key> [data-feature="<key>"] { display:none }`
+ *     rule below (or target a specific id).
+ */
+
+/* ── 1. feature gating ───────────────────────────────────────────────────── */
+
+/* git toolbar (header), commit/branch/push modals — controlled by feat-off-git.
+   git-actions.js also short-circuits its eligibility check, so any associated
+   state work is skipped too. */
+body.feat-off-git #gitToolbar { display: none !important; }
+
+/* Workspace board entry point in the sidebar. The board panel itself
+   renders into a portal so we don't need to hide the whole panel — just
+   the entry button. */
+body.feat-off-review #workspaceReviewBtn { display: none !important; }
+
+/* Generic data-feature gate. Apply `data-feature="<key>"` to any
+   element you want to disappear when that feature is off. Used by the
+   modal's worktree row, dev-script fields, etc. */
+body.feat-off-git           [data-feature="git"]        { display: none !important; }
+body.feat-off-review        [data-feature="review"]     { display: none !important; }
+body.feat-off-artifacts     [data-feature="artifacts"]  { display: none !important; }
+body.feat-off-minimap       [data-feature="minimap"]    { display: none !important; }
+body.feat-off-devScripts    [data-feature="devScripts"] { display: none !important; }
+body.feat-off-starters      #starterPrompts             { display: none !important; }
+
+/* ── 2. project-type chips (in the create/edit modal) ──────────────────── */
+
+.modal-field-types {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.modal-field-types > legend.modal-field-label {
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.modal-field-types .modal-field-hint {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-soft);
+  margin: 0 0 10px 0;
+}
+
+.project-type-chips {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+@media (min-width: 540px) {
+  .project-type-chips { grid-template-columns: repeat(4, 1fr); }
+}
+
+.project-type-chip {
+  --chip-accent: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--ink) 2%, var(--surface));
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition:
+    border-color 120ms var(--ease-out),
+    background 120ms var(--ease-out),
+    box-shadow 120ms var(--ease-out),
+    transform 120ms var(--ease-out);
+}
+
+.project-type-chip:hover {
+  border-color: color-mix(in srgb, var(--chip-accent) 50%, var(--border));
+  background: color-mix(in srgb, var(--chip-accent) 6%, var(--surface));
+}
+
+.project-type-chip.is-selected {
+  border-color: var(--chip-accent);
+  background: color-mix(in srgb, var(--chip-accent) 12%, var(--surface));
+  box-shadow: 0 0 0 1px var(--chip-accent) inset;
+}
+
+.project-type-chip-dot {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--chip-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--chip-accent) 30%, transparent);
+}
+
+.project-type-chip-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.project-type-chip-name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.project-type-chip-tagline {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Bounce micro-animation for the "can't deselect last chip" feedback path
+   in settings.js. Adds a slight scale wobble so the user immediately
+   understands the click did something but the state didn't change. */
+@keyframes project-chip-bounce {
+  0%, 100% { transform: scale(1); }
+  35% { transform: scale(0.96); }
+  70% { transform: scale(1.02); }
+}
+
+.project-type-chip.chip-bounce {
+  animation: project-chip-bounce 240ms var(--ease-out);
+}
+
+/* ── 3. advanced-features panel + tri-state override controls ──────────── */
+
+.modal-advanced {
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  padding: 0;
+}
+
+.modal-advanced[open] {
+  background: color-mix(in srgb, var(--ink) 1.5%, var(--surface));
+}
+
+.modal-advanced-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+.modal-advanced-summary::-webkit-details-marker { display: none; }
+
+.modal-advanced-summary::before {
+  content: "";
+  display: inline-block;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 4px 0 4px 6px;
+  border-color: transparent transparent transparent currentColor;
+  transition: transform 120ms var(--ease-out);
+  margin-right: 4px;
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--ink-soft);
+}
+
+.modal-advanced[open] .modal-advanced-summary::before {
+  transform: rotate(90deg);
+}
+
+.modal-advanced-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.modal-advanced-hint {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+.project-features-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 12px 12px 12px;
+}
+
+.feature-override-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.feature-override-row + .feature-override-row {
+  border-top: 1px solid color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.feature-override-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.feature-override-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.feature-override-hint {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.feature-override-segments {
+  display: inline-flex;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--surface);
+}
+
+.feature-override-segment {
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 11.5px;
+  padding: 4px 10px;
+  cursor: pointer;
+  transition: background 100ms var(--ease-out), color 100ms var(--ease-out);
+  white-space: nowrap;
+}
+
+.feature-override-segment + .feature-override-segment {
+  border-left: 1px solid var(--border);
+}
+
+.feature-override-segment:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.feature-override-segment.is-active {
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+/* ── 4. Welcome accent — the welcome card's eyebrow accent picks up the
+       per-project --accent that main.js sets on body. The hero-card
+       headline already inherits from --ink so no override needed.  */
+
+body[data-active-project-type="research"]     .starter-prompt-icon,
+body[data-active-project-type="writing"]      .starter-prompt-icon,
+body[data-active-project-type="presentation"] .starter-prompt-icon {
+  color: var(--accent);
+}

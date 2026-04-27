@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const fuzzy = require('../renderer/fuzzy.js');
+import * as fuzzy from '../renderer/lib/fuzzy.js';
 
 test('fuzzyMatch returns null when a character is missing', () => {
   assert.equal(fuzzy.fuzzyMatch('xyz', 'abc'), null);

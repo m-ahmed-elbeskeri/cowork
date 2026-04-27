@@ -1,0 +1,109 @@
+:root {
+  --bg: #fbfbf9;
+  --bg-deep: #f3f2ed;
+  --surface: #ffffff;
+  --surface-strong: #ffffff;
+  --surface-muted: #f6f6f2;
+  --border: rgba(37, 33, 22, 0.08);
+  --border-strong: rgba(37, 33, 22, 0.14);
+  --ink: #252116;
+  --ink-soft: #635d50;
+  --ink-faint: #91897a;
+  --accent: #bf7743;
+  --accent-strong: #a8612f;
+  --accent-soft: #f4e1d1;
+  --sage: #5f665d;
+  --sage-soft: #e8ece9;
+  --danger: #c2410c;
+  --danger-soft: #ffedd5;
+  --success: #15803d;
+  --success-soft: #dcfce7;
+  --ink-rgb: 37, 33, 22;
+  --shadow-border-opacity: 0.08;
+  --shadow-blur-opacity: 0.06;
+  --shadow-minimal:
+    0 0 0 1px rgba(var(--ink-rgb), var(--shadow-border-opacity)),
+    0 1px 1px -0.5px rgba(0, 0, 0, var(--shadow-blur-opacity)),
+    0 3px 3px -1.5px rgba(0, 0, 0, var(--shadow-blur-opacity));
+  --shadow-middle:
+    0 0 0 1px rgba(var(--ink-rgb), var(--shadow-border-opacity)),
+    0 1px 1px -0.5px rgba(0, 0, 0, var(--shadow-blur-opacity)),
+    0 3px 3px -1.5px rgba(0, 0, 0, var(--shadow-blur-opacity)),
+    0 6px 6px -3px rgba(0, 0, 0, var(--shadow-blur-opacity));
+  --shadow: var(--shadow-middle);
+  --shadow-soft: var(--shadow-minimal);
+  --shadow-sink: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --radius-xl: 18px;
+  --radius-lg: 12px;
+  --radius-md: 8px;
+  --radius-sm: 6px;
+  --radius-pill: 9999px;
+  --tracking-tight: -0.02em;
+  --tracking-wide: 0.04em;
+  --tracking-widest: 0.12em;
+  --ring-accent: 0 0 0 3px rgba(191, 119, 67, 0.18);
+  --noise-texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='discrete' tableValues='0 1'/%3E%3CfeFuncG type='discrete' tableValues='0 1'/%3E%3CfeFuncB type='discrete' tableValues='0 1'/%3E%3CfeFuncA type='linear' slope='0' intercept='1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Instrument Serif", "Iowan Old Style", "Apple Garamond", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --scrollbar-size: 12px;
+  --scrollbar-track: color-mix(in srgb, var(--surface-muted) 84%, var(--ink) 10%);
+  --scrollbar-track-highlight: color-mix(in srgb, var(--surface) 88%, var(--accent) 12%);
+  --scrollbar-thumb: color-mix(in srgb, var(--accent) 54%, var(--surface));
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--accent-strong) 68%, var(--surface));
+  --scrollbar-thumb-active: color-mix(in srgb, var(--accent-strong) 82%, var(--surface));
+  --scrollbar-thumb-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--surface) 26%, transparent),
+    0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+*::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+}
+
+*::-webkit-scrollbar-track {
+  background: linear-gradient(180deg, var(--scrollbar-track-highlight), var(--scrollbar-track));
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--scrollbar-thumb) 82%, var(--surface)),
+    var(--scrollbar-thumb)
+  );
+  background-clip: padding-box;
+  box-shadow: var(--scrollbar-thumb-shadow);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--scrollbar-thumb-hover) 84%, var(--surface)),
+    var(--scrollbar-thumb-hover)
+  );
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--scrollbar-thumb-active) 84%, var(--surface)),
+    var(--scrollbar-thumb-active)
+  );
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+

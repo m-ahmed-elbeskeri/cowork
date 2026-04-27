@@ -1,0 +1,468 @@
+/* ──────────────────────────────────────────────────────────────────────
+   Cowork Office task pane styles.
+
+   Layout:
+     ┌──────────────────────┐
+     │ header (host · file) │
+     │ status pill          │
+     ├──────────────────────┤
+     │                      │
+     │ messages (scroll)    │
+     │  · empty state       │
+     │  · user / ai bubbles │
+     │  · tool-call cards   │
+     │                      │
+     ├──────────────────────┤
+     │ tool strip (live)    │
+     ├──────────────────────┤
+     │ composer textarea    │
+     │ send + tip           │
+     └──────────────────────┘
+
+   Visual language matches the host Cowork app's cream/orange theme
+   (--accent: #bf7743 ink: #252116) so the user feels the same product
+   inside Office. Office's task pane is narrow (320–500 px typical), so
+   every layout decision below assumes a 1-column flex column.
+   ────────────────────────────────────────────────────────────────────── */
+
+:root {
+  --accent:        #bf7743;
+  --accent-strong: #a8612f;
+  --ink:           #252116;
+  --bg:            #fbfbf9;
+  --surface:       #f6f4ef;
+  --surface-2:     #ffffff;
+  --rule:          rgba(37, 33, 22, 0.08);
+  --rule-strong:   rgba(37, 33, 22, 0.16);
+  --muted:         rgba(37, 33, 22, 0.55);
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --shadow-low:  0 2px 8px rgba(0, 0, 0, 0.06);
+  --shadow-mid:  0 6px 18px rgba(0, 0, 0, 0.10);
+
+  --status-idle: #16a34a;
+  --status-busy: #f59e0b;
+  --status-down: #dc2626;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.cowork-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+/* ─── header ─────────────────────────────────────────────────────────── */
+
+.cowork-header {
+  flex: 0 0 auto;
+  padding: 10px 14px 8px;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--ink) 2%, var(--surface)),
+    var(--surface));
+  border-bottom: 1px solid var(--rule);
+}
+
+.cowork-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cowork-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+}
+.cowork-brand svg { color: var(--accent-strong); }
+.cowork-brand-name {
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.01em;
+}
+
+.cowork-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.cowork-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--status-down);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-down) 18%, transparent);
+  transition: background 120ms ease, box-shadow 120ms ease;
+}
+.cowork-status[data-state="connecting"] .cowork-status-dot {
+  background: var(--status-busy);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-busy) 22%, transparent);
+  animation: cowork-pulse 1.4s ease-in-out infinite;
+}
+.cowork-status[data-state="connected"] .cowork-status-dot {
+  background: var(--status-idle);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-idle) 22%, transparent);
+}
+.cowork-status[data-state="busy"] .cowork-status-dot {
+  background: var(--status-busy);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-busy) 22%, transparent);
+  animation: cowork-pulse 1.0s ease-in-out infinite;
+}
+@keyframes cowork-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.55; transform: scale(0.85); }
+}
+
+.cowork-context {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cowork-context-sep { margin: 0 6px; opacity: 0.5; }
+
+/* ─── messages ────────────────────────────────────────────────────────── */
+
+.cowork-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cowork-messages {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 12px 12px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  scroll-behavior: smooth;
+}
+.cowork-messages::-webkit-scrollbar { width: 8px; }
+.cowork-messages::-webkit-scrollbar-thumb {
+  background: var(--rule-strong);
+  border-radius: 4px;
+}
+.cowork-messages::-webkit-scrollbar-track { background: transparent; }
+
+.cowork-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 32px 18px 20px;
+  color: var(--ink);
+}
+.cowork-empty-glyph {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-strong);
+  margin-bottom: 12px;
+}
+.cowork-empty-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  margin: 0 0 6px;
+  line-height: 1.35;
+}
+.cowork-empty-hint {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 0 0 14px;
+  max-width: 36ch;
+}
+.cowork-empty-hint em {
+  font-style: normal;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-strong);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.cowork-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+.cowork-suggestion {
+  appearance: none;
+  background: var(--surface-2);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  padding: 5px 12px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.cowork-suggestion:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
+}
+
+/* ─── message bubbles ─────────────────────────────────────────────────── */
+
+.cowork-msg {
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow-low);
+}
+.cowork-msg-user {
+  align-self: flex-end;
+  background: var(--accent);
+  color: white;
+  max-width: 88%;
+  border-bottom-right-radius: 4px;
+}
+.cowork-msg-ai {
+  align-self: flex-start;
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  max-width: 92%;
+  border-bottom-left-radius: 4px;
+}
+.cowork-msg-system {
+  align-self: center;
+  background: color-mix(in srgb, var(--ink) 4%, var(--surface-2));
+  color: var(--muted);
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  text-align: center;
+}
+.cowork-msg-error {
+  align-self: stretch;
+  background: rgba(220, 38, 38, 0.08);
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  color: #991b1b;
+}
+.cowork-msg-streaming::after {
+  content: "▍";
+  display: inline-block;
+  margin-left: 2px;
+  animation: cowork-cursor 1s steps(2) infinite;
+  color: inherit;
+  opacity: 0.7;
+}
+@keyframes cowork-cursor {
+  0%, 50% { opacity: 0.7; }
+  51%, 100% { opacity: 0; }
+}
+
+/* ─── tool-call cards ─────────────────────────────────────────────────── */
+
+.cowork-tc {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 10px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--ink);
+  max-width: 92%;
+}
+.cowork-tc[data-status="running"] {
+  background: color-mix(in srgb, var(--status-busy) 10%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--status-busy) 32%, transparent);
+  border-left-color: var(--status-busy);
+}
+.cowork-tc[data-status="error"] {
+  background: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.28);
+  border-left-color: var(--status-down);
+  color: #991b1b;
+}
+.cowork-tc-glyph {
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cowork-tc-glyph .spin {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: cowork-spin 0.85s linear infinite;
+  display: inline-block;
+}
+@keyframes cowork-spin { to { transform: rotate(360deg); } }
+.cowork-tc-label {
+  text-transform: capitalize;
+}
+.cowork-tc-detail {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* The bottom strip is the LIVE tool indicator — only one shown at a time
+   while a tool is running. Cards in the message stream above it are the
+   permanent record. */
+.cowork-tool-strip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  margin: 0 12px;
+  background: color-mix(in srgb, var(--status-busy) 10%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--status-busy) 28%, transparent);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--ink);
+}
+.cowork-tool-strip.hidden { display: none; }
+.cowork-tool-strip .spin {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: cowork-spin 0.85s linear infinite;
+  display: inline-block;
+}
+
+/* ─── composer ────────────────────────────────────────────────────────── */
+
+.cowork-footer {
+  flex: 0 0 auto;
+  padding: 8px 12px 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--rule);
+}
+.cowork-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.cowork-composer:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.cowork-input {
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink);
+  min-height: 36px;
+  max-height: 200px;
+  padding: 2px 0;
+  width: 100%;
+}
+.cowork-input::placeholder { color: color-mix(in srgb, var(--ink) 40%, transparent); }
+
+.cowork-composer-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.cowork-send,
+.cowork-secondary {
+  appearance: none;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  font-size: 12.5px;
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 120ms ease, opacity 120ms ease;
+}
+.cowork-send {
+  background: var(--accent);
+  color: white;
+}
+.cowork-send:hover:not(:disabled) { background: var(--accent-strong); }
+.cowork-send:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.cowork-secondary {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  font-weight: 500;
+}
+.cowork-secondary:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+
+.cowork-tip {
+  margin: 4px 4px 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.cowork-tip kbd {
+  font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  padding: 1px 5px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+
+/* ─── utility ─────────────────────────────────────────────────────────── */
+
+.hidden { display: none !important; }
+
+/* In Office on the web (Office 365 in a browser) the task pane CSS
+   defaults can be quirkier than the desktop host's. The reset below makes
+   the layout column-flex even if a host stylesheet overrides body. */
+@media (min-width: 0) {
+  body { display: flex; flex-direction: column; }
+}

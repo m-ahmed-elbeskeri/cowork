@@ -1,0 +1,324 @@
+/* Profiles overlay
+ *
+ * Reuses the .settings-overlay shell (same z-index, blur, panel radius) so
+ * the chrome matches the rest of the app. Adds a list-on-the-left,
+ * form-on-the-right layout via the .profiles-body grid — collapses to a
+ * single column on narrow viewports.
+ */
+
+.profiles-panel-shell {
+  width: min(880px, 94vw);
+  height: min(620px, 88vh);
+}
+
+.profiles-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  padding: 18px 20px 20px;
+}
+
+@media (max-width: 720px) {
+  .profiles-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.profiles-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  align-content: start;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.profiles-empty {
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  color: var(--ink-faint);
+  font-size: 13px;
+  text-align: center;
+}
+
+.profile-card-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  transition: border-color 120ms var(--ease-out), background 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+}
+
+.profile-card-row:hover {
+  border-color: var(--border-strong);
+}
+
+.profile-card-row.active {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.profile-card-row.editing {
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+
+.profile-card-select {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 12px 12px;
+  cursor: pointer;
+  color: var(--ink);
+  border-top-left-radius: var(--radius-md);
+  border-bottom-left-radius: var(--radius-md);
+  min-width: 0;
+}
+
+.profile-card-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.profile-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.profile-card-head strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.profile-card-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.profile-card-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink-soft);
+}
+
+.profile-card-tag-active {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.profile-card-tag-muted {
+  background: transparent;
+  color: var(--ink-faint);
+  border: 1px solid var(--border);
+}
+
+.profile-card-desc {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.profile-card-empty {
+  font-style: italic;
+  color: var(--ink-faint);
+}
+
+.profile-card-actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px;
+  border-left: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 50%, transparent);
+  border-top-right-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-md);
+}
+
+.profile-card-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 120ms var(--ease-out), color 120ms var(--ease-out), border-color 120ms var(--ease-out);
+}
+
+.profile-card-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.profile-card-btn:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+  border-color: var(--border);
+}
+
+.profile-card-btn-danger:hover {
+  color: #b91c1c;
+  border-color: color-mix(in srgb, #b91c1c 40%, var(--border));
+  background: color-mix(in srgb, #b91c1c 8%, var(--surface));
+}
+
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg) 50%, var(--surface));
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.profile-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.profile-form-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.profile-form-reset {
+  font-size: 12px;
+}
+
+.profile-form .modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.profile-form .modal-field-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  letter-spacing: 0.01em;
+}
+
+.profile-form input[type="text"],
+.profile-form select,
+.profile-form textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  transition: border-color 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+}
+
+.profile-form input[type="text"]:focus,
+.profile-form select:focus,
+.profile-form textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+  outline: none;
+}
+
+.profile-form textarea {
+  resize: vertical;
+  min-height: 96px;
+  font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+  line-height: 1.5;
+}
+
+.profile-form input[type="text"]:disabled {
+  background: color-mix(in srgb, var(--ink) 4%, var(--surface));
+  color: var(--ink-faint);
+  cursor: not-allowed;
+}
+
+.profile-form .modal-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.profile-delete-btn[hidden] {
+  display: none;
+}
+
+/* The .danger-btn class is used by the profile-delete button and the
+ * "Reset all data" button in the settings overlay. It picks up the same
+ * spacing as .secondary-btn but recolours to a destructive accent so users
+ * can tell at a glance they're about to do something irreversible.
+ */
+.danger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid color-mix(in srgb, #b91c1c 35%, var(--border));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, #b91c1c 8%, var(--surface));
+  color: #b91c1c;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms var(--ease-out), color 120ms var(--ease-out), border-color 120ms var(--ease-out);
+}
+
+.danger-btn:hover:not(:disabled) {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #fff;
+}
+
+.danger-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Sidebar profiles button — matches the settings-button styling so the two
+ * sit cleanly stacked at the bottom of the rail. The settings.css rule
+ * already pads the bottom-most sidebar button with a top border in collapsed
+ * mode; we strip that off the profiles button so only the bottom-most one
+ * (settings) keeps the divider.
+ */
+body[data-sidebar="collapsed"] .sidebar-profiles-btn {
+  border-top: none;
+  padding-top: 0;
+}

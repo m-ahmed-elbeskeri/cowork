@@ -1,0 +1,39 @@
+/* ── In-conversation search bar ────────────────────────────────── */
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  box-shadow: var(--shadow-minimal);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.search-bar-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  font-size: 13px;
+  background: var(--bg);
+  color: var(--ink);
+  outline: none;
+}
+.search-bar-input:focus { border-color: var(--accent); box-shadow: var(--ring-accent); }
+.search-bar-count { font-size: 12px; color: var(--ink-faint); white-space: nowrap; min-width: 60px; text-align: right; }
+.search-nav-btn, .search-bar-close {
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  cursor: pointer;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.search-nav-btn:hover, .search-bar-close:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); }
+mark.search-hl { background: color-mix(in srgb, #f59e0b 30%, transparent); border-radius: 2px; padding: 0 1px; }
+mark.search-hl-active { background: color-mix(in srgb, #f59e0b 70%, transparent); outline: 2px solid #f59e0b; }

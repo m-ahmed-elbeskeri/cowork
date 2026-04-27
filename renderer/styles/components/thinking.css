@@ -1,0 +1,52 @@
+/* ───────── Richer thinking blocks ───────── */
+
+.thinking-block {
+  margin: 6px 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md, 4px);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.thinking-block > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.thinking-block > summary::-webkit-details-marker {
+  display: none;
+}
+
+.thinking-icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.thinking-label {
+  font-weight: 600;
+  letter-spacing: var(--tracking-wide, 0.04em);
+  text-transform: uppercase;
+  font-size: 10.5px;
+}
+
+.thinking-meta {
+  margin-left: auto;
+  color: var(--ink-faint);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.thinking-body {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  line-height: 1.55;
+}
+
+.thinking-body > * { margin-top: 0; }
+.thinking-body > *:not(:last-child) { margin-bottom: 8px; }

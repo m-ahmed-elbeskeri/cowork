@@ -1,0 +1,83 @@
+/* ───────── Chat minimap ───────── */
+
+.messages-container {
+  position: relative;
+}
+
+.chat-minimap {
+  position: absolute;
+  top: 8px;
+  right: 4px;
+  bottom: 8px;
+  width: 10px;
+  pointer-events: auto;
+  z-index: 2;
+  display: flex;
+}
+
+.chat-minimap.hidden {
+  display: none;
+}
+
+.chat-minimap-track {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px 0;
+  overflow: hidden;
+}
+
+.chat-minimap-tick {
+  appearance: none;
+  border: none;
+  padding: 0;
+  margin-left: auto;
+  background: var(--border-strong);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background 80ms linear, transform 80ms linear, width 80ms linear;
+  width: 4px;
+  height: 6px;
+}
+
+.chat-minimap-tick:hover {
+  transform: scaleX(1.5);
+  background: var(--accent);
+}
+
+.chat-minimap-tick-user { background: var(--accent); }
+.chat-minimap-tick-assistant { background: var(--sage, var(--ink-faint)); }
+.chat-minimap-tick-tool { background: var(--accent-strong, var(--accent)); opacity: 0.6; }
+.chat-minimap-tick-system { background: var(--ink-faint); }
+
+.chat-minimap-weight-1 { height: 4px; width: 3px; }
+.chat-minimap-weight-2 { height: 7px; width: 4px; }
+.chat-minimap-weight-3 { height: 11px; width: 5px; }
+.chat-minimap-weight-4 { height: 16px; width: 6px; }
+
+.chat-minimap-tick.has-thinking {
+  outline: 1px dashed var(--ink-faint);
+  outline-offset: 1px;
+}
+
+.chat-minimap-tick.has-tool::after {
+  content: "";
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  background: var(--accent-strong);
+  border-radius: 50%;
+}
+
+.chat-minimap-viewport {
+  position: absolute;
+  right: 0;
+  width: 8px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-left: 1px solid var(--accent);
+  pointer-events: none;
+  border-radius: 2px;
+  transition: top 120ms linear, height 120ms linear;
+}

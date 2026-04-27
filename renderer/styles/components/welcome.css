@@ -1,0 +1,230 @@
+.welcome-view,
+.messages-container {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.welcome-view {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
+  scrollbar-gutter: stable both-edges;
+}
+
+.welcome-view .hero-card {
+  border-radius: var(--radius-xl);
+  padding: 48px 44px;
+  max-width: 720px;
+  width: 100%;
+}
+
+.hero-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.hero-card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(32px, 4.4vw, 48px);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  max-width: 14ch;
+}
+
+.hero-card .eyebrow {
+  color: var(--accent-strong);
+}
+
+.hero-card p,
+.command-card p {
+  max-width: 56ch;
+}
+
+.command-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--surface);
+}
+
+.command-caption {
+  color: var(--ink-faint);
+  font-size: 13px;
+}
+
+.command-card pre {
+  margin: 0;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--ink) 6%, var(--bg));
+  color: var(--ink);
+  overflow-x: auto;
+}
+
+/* ── Starter prompt grid (welcome screen) ─────────────────────── */
+.starter-prompts {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.starter-prompt-btn {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--ink) 2%, var(--surface));
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 120ms var(--ease-out), background 120ms var(--ease-out), box-shadow 120ms var(--ease-out), transform 120ms var(--ease-out);
+}
+
+.starter-prompt-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 10%, transparent);
+  transform: translateY(-1px);
+}
+
+.starter-prompt-btn:active {
+  transform: translateY(0);
+}
+
+.starter-prompt-icon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+.starter-prompt-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.starter-prompt-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.starter-prompt-hint {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  line-height: 1.4;
+}
+
+.welcome-new-chat-link {
+  align-self: flex-start;
+  font-size: 12.5px;
+  color: var(--ink-faint);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.welcome-new-chat-link:hover { color: var(--ink-soft); }
+
+/* ── Welcome tools row (editor entry points in the hero-card) ─────
+   Surfaces the presentation + document editor entry points (and any
+   future "open editor X" affordances) inline with the welcome card.
+   Each direct child is a `.{ppt,doc}-composer-wrap` whose inner
+   button uses `.welcome-tool-btn` for card-style chrome and whose
+   sibling `.{ppt,doc}-composer-menu` opens downward into the empty
+   conversation stage below.
+
+   The container collapses entirely when no child is rendered
+   (`isEmptyChat()` toggles `.hidden` on each wrap) — without that,
+   the grid gap + margin-top would still reserve a strip of empty
+   space inside the card. */
+.welcome-tools {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 6px;
+}
+.welcome-tools:not(:has(> :not(.hidden))) {
+  display: none;
+}
+
+.welcome-tool-btn {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--ink) 2%, var(--surface));
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  width: 100%;
+  transition: border-color 120ms var(--ease-out), background 120ms var(--ease-out), box-shadow 120ms var(--ease-out), transform 120ms var(--ease-out);
+}
+
+.welcome-tool-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 10%, transparent);
+  transform: translateY(-1px);
+}
+
+.welcome-tool-btn:active {
+  transform: translateY(0);
+}
+
+.welcome-tool-btn:disabled,
+.welcome-tool-btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.welcome-tool-icon {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+.welcome-tool-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.welcome-tool-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.welcome-tool-hint {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  line-height: 1.4;
+}
+
+@media (max-width: 580px) {
+  .starter-prompts,
+  .welcome-tools { grid-template-columns: 1fr; }
+}

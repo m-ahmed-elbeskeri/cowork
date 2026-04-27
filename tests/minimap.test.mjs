@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const minimap = require('../renderer/minimap.js');
+import * as minimap from '../renderer/features/minimap/minimap.js';
 
 test('deriveMarkers returns empty for an empty transcript', () => {
   assert.deepEqual(minimap.deriveMarkers([]), []);

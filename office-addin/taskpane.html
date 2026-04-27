@@ -1,0 +1,104 @@
+<!doctype html>
+<!--
+  Cowork sidebar — Office task pane.
+
+  This page loads inside an Office-hosted iframe (Word or PowerPoint). It
+  bootstraps Office.js from the official CDN (required by Microsoft's
+  policy — the Office host validates the script origin), then mounts the
+  Cowork chat sidebar via taskpane.js. Every script is loaded via plain
+  ES module imports from the same origin (http://localhost:3001), so a
+  Content-Security-Policy that allows `self` plus the Office.js CDN is
+  enough — no inline JS, no eval.
+
+  The HTML is intentionally light — taskpane.js owns all rendering past
+  bootstrap so the same code path is used for first paint and for every
+  subsequent re-render.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+  <title>Cowork &mdash; AI sidebar</title>
+  <link rel="stylesheet" href="taskpane.css" />
+
+  <!--
+    Office.js MUST come from appsforoffice.microsoft.com. Sideloads from any
+    other origin are silently rejected by the Office host. The /1/ path is
+    pinned by Microsoft for v1 of the API; updates are additive within /1/.
+  -->
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+</head>
+<body class="cowork-body">
+  <header class="cowork-header" data-role="header">
+    <div class="cowork-header-row">
+      <div class="cowork-brand">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2 2m8.8 8.8 2 2M5.6 18.4l2-2m8.8-8.8 2-2"/>
+        </svg>
+        <span class="cowork-brand-name">Cowork</span>
+      </div>
+      <div class="cowork-status" data-role="status">
+        <span class="cowork-status-dot" data-role="status-dot" aria-hidden="true"></span>
+        <span class="cowork-status-label" data-role="status-label">Connecting…</span>
+      </div>
+    </div>
+    <div class="cowork-context" data-role="context">
+      <span data-role="host-name">—</span>
+      <span class="cowork-context-sep">·</span>
+      <span data-role="filename">no file</span>
+    </div>
+  </header>
+
+  <main class="cowork-main">
+    <div class="cowork-messages" data-role="messages" aria-live="polite">
+      <div class="cowork-empty" data-role="empty">
+        <div class="cowork-empty-glyph">
+          <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+            <path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2 2m8.8 8.8 2 2M5.6 18.4l2-2m8.8-8.8 2-2"/>
+          </svg>
+        </div>
+        <h2 class="cowork-empty-title">Ask Claude to edit this <span data-role="empty-host">document</span>.</h2>
+        <p class="cowork-empty-hint">
+          Try: <em data-role="empty-example">&ldquo;rewrite slide 3 as a two-column comparison&rdquo;</em>.
+          Every change appears live in the document next to this sidebar.
+        </p>
+        <div class="cowork-suggestions" data-role="suggestions"></div>
+      </div>
+    </div>
+
+    <div class="cowork-tool-strip hidden" data-role="tool-strip" aria-label="Live edits"></div>
+  </main>
+
+  <footer class="cowork-footer">
+    <form class="cowork-composer" data-role="composer" autocomplete="off">
+      <textarea
+        class="cowork-input"
+        data-role="input"
+        rows="2"
+        placeholder="Tell Claude how to edit this file…"
+        aria-label="Message to Claude"
+      ></textarea>
+      <div class="cowork-composer-row">
+        <button type="button" class="cowork-secondary" data-role="cancel" hidden>Stop</button>
+        <button type="submit" class="cowork-send" data-role="send" disabled>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="m22 2-7 20-4-9-9-4z"/>
+            <path d="M22 2 11 13"/>
+          </svg>
+          <span>Send</span>
+        </button>
+      </div>
+    </form>
+    <p class="cowork-tip">
+      <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> for newline
+    </p>
+  </footer>
+
+  <!--
+    Module entry. taskpane.js calls Office.onReady itself so script-load
+    order doesn't matter; the Office.js global is guaranteed to be ready
+    by the time onReady fires.
+  -->
+  <script type="module" src="taskpane.js"></script>
+</body>
+</html>

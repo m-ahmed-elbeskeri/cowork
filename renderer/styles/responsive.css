@@ -1,0 +1,330 @@
+/*
+ * Cross-component responsive overrides.
+ *
+ * The component partials each carry their own internal layout, but they were
+ * authored when the renderer assumed a 1200×800 desktop window. This file
+ * patches each surface (header, composer, messages, modal, settings, sidebar)
+ * for tablet / phone widths without touching the base component CSS.
+ *
+ * Breakpoints (in sync with layout.css and title-bar.css):
+ *   ≤ 1100px   small laptop / split window
+ *   ≤  980px   tablet — sidebar collapses to drawer
+ *   ≤  720px   tablet portrait — header/composer compress
+ *   ≤  560px   phone — single-column composer + larger touch targets
+ *   ≤  380px   small phone — extreme compaction
+ *
+ * Imported last in index.css so it wins specificity ties without !important.
+ */
+
+/* ─── ≤ 1100px ──────────────────────────────────────────────────────────── */
+@media (max-width: 1100px) {
+  /* Pull the messages container in slightly so the chat-stage gutter doesn't
+     dominate when the sidebar shrinks. */
+  .messages-container {
+    padding-left: max(16px, calc((100% - 760px) / 2));
+    padding-right: max(16px, calc((100% - 760px) / 2));
+  }
+
+  .composer-controls .stats-popover-wrap {
+    padding-left: 6px;
+  }
+}
+
+/* ─── ≤ 980px (drawer mode) ─────────────────────────────────────────────── */
+@media (max-width: 980px) {
+  /* Header: the right-rail of git/branch buttons either pushes the title off
+     screen or the title-row wraps awkwardly. Collapse onto a second row
+     (the chat-header is already a flex column) and let the controls scroll
+     horizontally rather than wrap-stack with broken alignment. */
+  .chat-header-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .chat-header-controls {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .git-toolbar {
+    flex-wrap: wrap;
+  }
+
+  /* Composer: keep the controls strip but allow wrapping. The send button
+     stays right-aligned via margin-left:auto. */
+  .composer-footer {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .composer-controls {
+    gap: 4px;
+  }
+
+  .composer-controls .stats-popover-wrap {
+    margin-left: auto;
+    border-left: 0;
+    padding-left: 0;
+  }
+
+  .send-btn {
+    margin-left: auto;
+  }
+
+  /* Messages: 760-px column was already comfortable; bump it down so the
+     content stays centred without leaving huge gutters. */
+  .messages-container {
+    padding: 20px max(16px, calc((100% - 720px) / 2)) 18px;
+  }
+
+  /* Welcome hero scales down so the headline fits without overflow. */
+  .welcome-view {
+    padding: 24px 16px;
+  }
+
+  .welcome-view .hero-card {
+    padding: 32px 24px;
+  }
+
+  /* Sidebar (drawer mode): the cap on max-height becomes irrelevant when the
+     drawer fills the viewport vertically. */
+  .app-sidebar {
+    max-height: none !important;
+  }
+
+  /* Settings + profiles: drop to phone-sized panels so the content doesn't
+     spill outside the viewport. */
+  .settings-panel,
+  .profiles-panel-shell {
+    width: 100vw;
+    max-width: 100vw;
+    height: calc(100vh - var(--title-bar-height, 36px));
+    max-height: calc(100vh - var(--title-bar-height, 36px));
+    border-radius: 0;
+    border: 0;
+  }
+
+  .settings-overlay,
+  .profiles-overlay {
+    padding: 0;
+  }
+
+  /* Modal cards: take the whole viewport width on tablet portrait. */
+  .modal-overlay {
+    padding: 12px;
+    align-items: flex-start;
+    overflow-y: auto;
+  }
+
+  .modal-card,
+  .modal-card-wide {
+    width: 100%;
+    max-width: 560px;
+    max-height: none;
+  }
+}
+
+/* ─── ≤ 720px ──────────────────────────────────────────────────────────── */
+@media (max-width: 720px) {
+  /* Header: shrink the title and tighten paddings further. */
+  .chat-title-row h1 {
+    font-size: 14px;
+  }
+
+  .chat-header-context {
+    font-size: 10px;
+    flex-wrap: wrap;
+  }
+
+  /* Conversation: kill the centring gutter — the column should hug the
+     viewport at this width. */
+  .messages-container {
+    padding: 16px 14px 14px;
+    gap: 18px;
+  }
+
+  /* Composer: hide the cost / context-window detail on the stats chip so it
+     fits next to the model picker. */
+  .stats-chip-tokens {
+    display: none;
+  }
+
+  /* Composer text needs more breathing room because the keyboard eats half
+     the screen on phones in landscape. */
+  .composer-input {
+    min-height: 52px;
+    font-size: 13px;
+  }
+
+  /* The composer's individual icon buttons are ~28px. iOS Safari requires
+     44px hit targets — keep visual size but expand the click region. */
+  .composer-icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .composer-icon-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  /* Modals: the wide variant still tries to be 640px; clamp it. */
+  .modal-card-wide {
+    width: 100%;
+    padding: 16px;
+  }
+
+  /* Tools/skills modal lists were comfortable at 600px+; tighten spacing. */
+  .tools-modal-list {
+    gap: 6px;
+  }
+}
+
+/* ─── ≤ 560px (phone) ───────────────────────────────────────────────────── */
+@media (max-width: 560px) {
+  /* Welcome hero gets very compact, headline shrinks below clamp's floor. */
+  .welcome-view .hero-card {
+    padding: 24px 16px;
+    border-radius: var(--radius-lg);
+  }
+
+  .hero-card h2 {
+    font-size: clamp(22px, 7vw, 32px);
+  }
+
+  /* Sidebar buttons get larger touch targets in drawer mode. */
+  .primary-sidebar-btn,
+  .sidebar-settings-btn,
+  .secondary-btn {
+    min-height: 40px;
+  }
+
+  /* Composer: stats chip + agent profile select hide; the model picker
+     and send button are the priority controls on phone. */
+  .agent-profile-select,
+  #thinkingField,
+  .composer-controls .stats-popover-wrap {
+    display: none;
+  }
+
+  .send-btn {
+    flex: 1;
+    justify-content: center;
+    min-width: 44%;
+  }
+
+  .send-btn span {
+    display: none;
+  }
+
+  .send-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* Composer model picker shrinks gracefully. */
+  .composer-select select {
+    max-width: 110px;
+  }
+
+  /* Header buttons collapse to icon-only on phones. */
+  .git-action-label {
+    display: none;
+  }
+
+  .branch-picker-name {
+    max-width: 80px;
+  }
+
+  /* Messages: tight side padding. */
+  .messages-container {
+    padding: 12px 8px 10px;
+    gap: 16px;
+  }
+
+  /* Settings tabs: scroll horizontally rather than wrap. */
+  .settings-tabs {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    flex-wrap: nowrap;
+  }
+
+  .settings-tab {
+    flex-shrink: 0;
+  }
+}
+
+/* ─── ≤ 380px ──────────────────────────────────────────────────────────── */
+@media (max-width: 380px) {
+  /* Title bar shrinks the brand wordmark to icon-only. */
+  .title-bar-wordmark {
+    display: none;
+  }
+
+  .messages-container {
+    padding: 10px 4px 8px;
+  }
+
+  .composer-shell {
+    padding: 6px;
+  }
+
+  /* Drop the model picker icon to claw back room for the dropdown. */
+  .composer-select-icon {
+    display: none;
+  }
+}
+
+/* ─── Landscape phone (limited vertical space) ─────────────────────────── */
+@media (max-height: 480px) and (orientation: landscape) {
+  /* Tighten the title bar so the conversation has room. */
+  :root {
+    --title-bar-height: 30px;
+  }
+
+  .composer-input {
+    min-height: 40px;
+    max-height: 120px;
+  }
+
+  .messages-container {
+    padding-top: 12px;
+    padding-bottom: 10px;
+  }
+
+  .welcome-view {
+    padding: 12px;
+  }
+}
+
+/* ─── Pointer / coarse-input hardening ──────────────────────────────────── */
+/* Touch devices: bump up minimum tap target for buttons that share styles
+   between desktop and mobile (buttons with hover-only affordances need a
+   larger hit region on touch). */
+@media (pointer: coarse) {
+  .ghost-icon-btn,
+  .composer-icon-btn,
+  .rail-icon-btn {
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  .title-bar-btn {
+    width: 48px;
+  }
+
+  .archive-chat-btn {
+    opacity: 1; /* always visible on touch — there's no hover */
+  }
+}
+
+/* ─── Large screens: cap line-length so text doesn't sprawl ─────────────── */
+@media (min-width: 1600px) {
+  .messages-container {
+    padding-left: max(40px, calc((100% - 880px) / 2));
+    padding-right: max(40px, calc((100% - 880px) / 2));
+  }
+}

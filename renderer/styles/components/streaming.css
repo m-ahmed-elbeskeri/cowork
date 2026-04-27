@@ -1,0 +1,25 @@
+/* ── Streaming live bubble ── */
+.streaming-live {
+  opacity: 0.92;
+}
+
+.streaming-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 0.9em;
+  background: var(--accent);
+  border-radius: 1px;
+  margin-left: 3px;
+  vertical-align: text-bottom;
+  animation: stream-blink 0.7s step-end infinite;
+}
+
+@keyframes stream-blink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+
+.streaming-pending {
+  color: var(--ink-faint);
+  letter-spacing: 0.1em;
+}

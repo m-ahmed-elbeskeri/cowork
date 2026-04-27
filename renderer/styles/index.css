@@ -1,0 +1,61 @@
+/*
+ * Open Claude Cowork — renderer stylesheet entry point
+ *
+ * Load order matters. Partials are imported in cascade order so that
+ * later rules can (intentionally) override earlier ones:
+ *   1. tokens   — CSS custom properties + universal scrollbar base
+ *   2. base     — html/body resets, utility classes, cross-cutting surface rules
+ *   3. layout   — top-level app shell + chat-stage layout + responsive breakpoints
+ *   4. themes   — per-theme overrides (runner, terminal, noir, tokyo, carbon) and
+ *                 theme-aware overrides of later components; loaded BEFORE components
+ *                 so components still win when they don't conflict on specificity
+ *   5. components/* — feature-scoped partials, alphabetical
+ */
+
+@import "./tokens.css";
+@import "./base.css";
+@import "./layout.css";
+@import "./themes.css";
+
+@import "./components/approval.css";
+@import "./components/artifacts.css";
+@import "./components/attachments.css";
+@import "./components/automations.css";
+@import "./components/browser-dock.css";
+@import "./components/composer.css";
+@import "./components/context-warning.css";
+@import "./components/conversation-search.css";
+@import "./components/doc-editor.css";
+@import "./components/edit-regenerate.css";
+@import "./components/git-actions.css";
+@import "./components/header.css";
+@import "./components/inspector.css";
+@import "./components/live-tool-bar.css";
+@import "./components/message-actions.css";
+@import "./components/messages.css";
+@import "./components/minimap.css";
+@import "./components/modal.css";
+@import "./components/model-picker.css";
+@import "./components/palette.css";
+@import "./components/pinned.css";
+@import "./components/ppt-editor.css";
+@import "./components/profiles.css";
+@import "./components/project-types.css";
+@import "./components/settings.css";
+@import "./components/shortcuts.css";
+@import "./components/sidebar.css";
+@import "./components/streaming.css";
+@import "./components/subagents.css";
+@import "./components/suggestions.css";
+@import "./components/terminal.css";
+@import "./components/thinking.css";
+@import "./components/title-bar.css";
+@import "./components/toast.css";
+@import "./components/tools-modal.css";
+@import "./components/typeahead.css";
+@import "./components/welcome.css";
+@import "./components/workspace-review.css";
+
+/* Cross-component responsive overrides — imported last so its media-query
+   rules win specificity ties with the component partials above. */
+@import "./responsive.css";

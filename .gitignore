@@ -143,3 +143,17 @@ vite.config.ts.timestamp-*
 .DS_Store
 # Third-party reference repos (908MB of embedded git repos)
 reference/
+references/
+
+# Renderer production bundle (Vite build output)
+renderer-dist/
+
+# WebVoyager benchmark outputs — per-run screenshots / transcripts /
+# eval results, easy to re-generate, expensive to keep in git.
+.webvoyager/
+
+# Claude Code runtime state (per-session lock, not user content)
+.claude/scheduled_tasks.lock
+
+# Local smoke-test screenshots / probes — regenerated on each run
+scripts/.smoke/

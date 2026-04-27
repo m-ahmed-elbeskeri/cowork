@@ -1,0 +1,24 @@
+/* ── Pinned messages zone ──────────────────────────────────────── */
+.pinned-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--border);
+}
+.pinned-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  cursor: pointer;
+  font-size: 12px;
+}
+.pinned-item:hover { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.pinned-item-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); font-weight: 700; flex-shrink: 0; }
+.pinned-item-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); }
+.pinned-unpin { background: none; border: none; cursor: pointer; color: var(--ink-faint); font-size: 14px; padding: 0 2px; }
+.pinned-unpin:hover { color: var(--danger); }

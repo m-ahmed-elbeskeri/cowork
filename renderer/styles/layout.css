@@ -1,0 +1,258 @@
+/*
+ * Top-level shell layout.
+ *
+ * The window is split vertically into:
+ *   1. .title-bar       — custom in-app title bar (fixed height, see title-bar.css)
+ *   2. .app-shell       — sidebar + chat-stage CSS grid that fills the rest
+ *
+ * Responsive strategy:
+ *   ≥ 1361px  Two-column grid, 280px sidebar.
+ *   ≤ 1360px  Sidebar widens slightly (300px) for legibility on laptops.
+ *   ≤ 980px   Sidebar collapses to a slide-over drawer; chat-stage takes the
+ *             full width. The title bar's hamburger button is the only way to
+ *             open the drawer. A scrim covers the chat stage while the drawer
+ *             is open and dismisses on click.
+ *   ≤ 560px   Drawer + tighter chat-stage padding for phones.
+ */
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-shell {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  gap: 10px;
+  overflow: hidden;
+  padding: 10px;
+  transition: grid-template-columns 220ms var(--ease-in-out);
+}
+
+body[data-sidebar="collapsed"] .app-shell {
+  grid-template-columns: 52px minmax(0, 1fr);
+}
+
+.app-sidebar,
+.chat-stage {
+  min-height: 0;
+}
+
+/* The chat-stage is the primary right-hand column. The chat-header lives at
+   the top, the conversation-stage takes the remaining space and scrolls
+   internally. Layout uses zero gap so the header presents a single
+   continuous surface — components/header.css owns the bottom-edge
+   treatment that anchors the header against the messages area. */
+.chat-stage {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* Shared row layout — these utility selectors are picked up by many
+   features, so the rules live here. The actual `.chat-header` rules
+   (paint, sticky, compact mode) are in components/header.css. */
+.chat-header-meta,
+.chat-title-row,
+.hero-actions,
+.command-card-head,
+.pending-title-row,
+.pending-actions,
+.composer-footer,
+.chat-header-controls,
+.inspector-title-row,
+.modal-header,
+.modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.chat-header-meta {
+  flex-wrap: wrap;
+}
+
+.meta-time {
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+
+.control-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 180px;
+}
+
+.control-field select,
+.modal-field input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  outline: none;
+  transition: border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
+}
+
+.conversation-stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+/* ─── Tablet (laptop) ────────────────────────────────────────────────────── */
+@media (max-width: 1360px) {
+  .app-shell {
+    grid-template-columns: 260px minmax(0, 1fr);
+    padding: 8px;
+    gap: 8px;
+  }
+
+  body[data-sidebar="collapsed"] .app-shell {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+}
+
+/* ─── Narrow (small laptop / split window) ──────────────────────────────── */
+@media (max-width: 1100px) {
+  .app-shell {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
+
+/* ─── Mobile drawer mode ────────────────────────────────────────────────── */
+@media (max-width: 980px) {
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 6px;
+    gap: 0;
+  }
+
+  /* The sidebar becomes a slide-over drawer anchored to the left. It floats
+     above the chat-stage rather than reflowing it, so the conversation
+     surface keeps its natural width. The drawer is opened by the title-bar
+     hamburger (#titleBarMenuBtn) which sets body[data-sidebar-drawer="open"]. */
+  .app-sidebar {
+    position: fixed;
+    top: var(--title-bar-height, 36px);
+    left: 0;
+    bottom: 0;
+    width: min(300px, 84vw);
+    max-height: none;
+    z-index: 45;
+    border-radius: 0;
+    border-right: 1px solid var(--border);
+    transform: translateX(-100%);
+    transition: transform 220ms var(--ease-in-out);
+    box-shadow: 4px 0 24px -10px rgba(0, 0, 0, 0.2);
+  }
+
+  body[data-sidebar-drawer="open"] .app-sidebar {
+    transform: translateX(0);
+  }
+
+  /* The "collapsed rail" idea doesn't apply on narrow viewports — the
+     drawer is either fully open or hidden. Force the regular full layout
+     inside the drawer regardless of the data-sidebar attribute. */
+  body[data-sidebar="collapsed"] .app-sidebar {
+    padding: 14px;
+    gap: 12px;
+    align-items: stretch;
+    overflow: hidden;
+  }
+
+  body[data-sidebar="collapsed"] .rail-hide {
+    display: revert !important;
+  }
+
+  body[data-sidebar="collapsed"] .rail-only {
+    display: none !important;
+  }
+
+  body[data-sidebar="collapsed"] .rail-compact {
+    width: auto;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+    padding: 9px 14px;
+    justify-content: flex-start;
+  }
+
+  body[data-sidebar="collapsed"] .rail-compact .rail-label,
+  body[data-sidebar="collapsed"] .rail-compact .button-hint {
+    display: revert;
+  }
+
+  /* Hide the in-sidebar collapse toggle in drawer mode — the title-bar
+     hamburger is the canonical open/close affordance here. */
+  .sidebar-collapse-btn {
+    display: none;
+  }
+
+  .chat-stage {
+    grid-column: 1 / -1;
+  }
+
+  .welcome-view {
+    grid-template-columns: 1fr;
+  }
+
+  .chat-header-controls {
+    justify-content: flex-start;
+  }
+
+  .send-btn {
+    align-self: stretch;
+  }
+
+  .composer-shell {
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+}
+
+/* ─── Phone ─────────────────────────────────────────────────────────────── */
+@media (max-width: 560px) {
+  .app-shell {
+    padding: 4px;
+  }
+
+  .app-sidebar {
+    width: min(280px, 90vw);
+  }
+
+  .composer-shell {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}
+
+/* ─── Very narrow / portrait phone ──────────────────────────────────────── */
+@media (max-width: 380px) {
+  .app-shell {
+    padding: 0;
+  }
+
+  .conversation-stage,
+  .messages-container {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}
+
+.floating-panels {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

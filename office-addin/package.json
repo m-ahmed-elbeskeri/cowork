@@ -1,0 +1,19 @@
+{
+  "_comment": "This package.json exists only to declare the office-addin folder as ES-modules. It is NOT installed by the root npm install — the add-in has zero runtime dependencies (Office.js loads from the official Microsoft CDN, see taskpane.html). The Cowork backend serves these files directly via server/lib/office-bridge/static.js; no build step required.",
+  "name": "cowork-office-addin",
+  "version": "1.0.0",
+  "description": "Office task pane add-in that hosts the Cowork chat sidebar inside Word and PowerPoint. Connects back to the Cowork backend via WebSocket and applies AI-driven document edits live via Office.js.",
+  "type": "module",
+  "private": true,
+  "main": "taskpane.js",
+  "files": [
+    "manifest.xml",
+    "taskpane.html",
+    "taskpane.css",
+    "taskpane.js",
+    "op-protocol.js",
+    "op-applier-ppt.js",
+    "op-applier-doc.js",
+    "assets"
+  ]
+}

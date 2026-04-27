@@ -1,0 +1,1215 @@
+/* Schedules feature
+ *
+ * The whole surface lives in the chat-stage as a takeover panel (mirrors
+ * the ppt-editor pattern). Layout is:
+ *
+ *   ┌─────────────────────────────────────────────────────────────────┐
+ *   │ Schedules · 12/14   [List | Calendar]   🔍 …  [⊕ New]   [✕]    │  topbar
+ *   ├─────────────────────────────────────────────────────────────────┤
+ *   │ Up next today · 14:30 Daily standup · +3 more later today        │  agenda strip
+ *   ├─────────────────────────────────────────────────────────────────┤
+ *   │                                                                 │
+ *   │  list  ─OR─  calendar  ─OR─  editor                             │
+ *   │                                                                 │
+ *   │  (the editor takes over the full body when open — list/calendar │
+ *   │   stays in the DOM but is hidden so closing restores instantly) │
+ *   │                                                                 │
+ *   └─────────────────────────────────────────────────────────────────┘
+ *
+ * When the editor opens (new / edit / duplicate) it takes over the full
+ * body — the list/calendar is hidden behind it so the user's focus is on
+ * the form. The form content itself is centered at max-width 880px so
+ * line lengths stay readable on wide displays; the editor's surface
+ * (background, sticky action bar) still fills the body. Closing the
+ * editor brings the list/calendar back without unmounting them.
+ *
+ * The status filters (Enabled / Paused / Errors) are loose multi-select
+ * chips — not a segmented tab — so users can stack them (e.g. Paused
+ * AND Errors → paused schedules whose last run errored). Enabled and
+ * Paused are mutually exclusive at the click handler since they're
+ * contradictions.
+ */
+
+.schedules-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  contain: layout paint;
+}
+
+/* The panel lives inside .conversation-stage, which is `flex: 1` of the
+ * chat-stage. The chat-header and composer-shell sit above and below it.
+ * `visibility: hidden` would still reserve their vertical space, leaving the
+ * panel ~140px shorter than the viewport. Use `display: none` instead so the
+ * conversation-stage actually grows to the full chat-stage height when the
+ * Schedules panel is open.
+ */
+body.schedules-active .chat-header,
+body.schedules-active .composer-shell,
+body.schedules-active .floating-panels,
+body.schedules-active .pinned-zone,
+body.schedules-active .context-warning {
+  display: none !important;
+}
+
+body.schedules-active .conversation-stage {
+  /* Belt-and-braces: explicit height in case the chat-stage flex doesn't
+   * propagate (e.g. parent grid in a future refactor). */
+  height: 100%;
+}
+
+.schedules-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+/* ─── topbar ──────────────────────────────────────────────────────────── */
+
+.schedules-topbar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.schedules-topbar-left {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.schedules-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.schedules-count {
+  font-size: 12px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.schedules-topbar-center {
+  justify-self: center;
+}
+
+.schedules-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: end;
+  min-width: 0;
+}
+
+.schedules-search {
+  width: 220px;
+  max-width: 30vw;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.schedules-search:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+/* Loose multi-select filter chips. Each chip is its own pill — no
+ * shared wrapper background — so they read as filters, not as tabs in
+ * a segmented control. Active = accent-tinted with a check icon;
+ * inactive = neutral border. Stack any combination (Enabled and
+ * Paused are mutually-exclusive in the click handler since they
+ * contradict; Errors stacks freely with either). */
+.schedules-status-filter {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.schedules-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border: 1px solid var(--border);
+  background: transparent;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  cursor: pointer;
+  font: inherit;
+  transition: background 100ms var(--ease-out),
+              border-color 100ms var(--ease-out),
+              color 100ms var(--ease-out);
+}
+
+.schedules-chip:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.schedules-chip.active {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  color: color-mix(in srgb, var(--accent) 75%, var(--ink));
+  font-weight: 500;
+}
+
+.schedules-chip.active:hover {
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+  border-color: color-mix(in srgb, var(--accent) 75%, var(--border));
+}
+
+.schedules-chip-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0;
+  margin-left: -2px;
+  overflow: hidden;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: width 140ms var(--ease-out),
+              opacity 100ms var(--ease-out),
+              transform 140ms var(--ease-out),
+              margin-left 140ms var(--ease-out);
+}
+
+.schedules-chip.active .schedules-chip-check {
+  width: 12px;
+  margin-left: 0;
+  opacity: 1;
+  transform: scale(1);
+}
+
+.schedules-chip-check svg { width: 12px; height: 12px; }
+
+.schedules-clear-filters {
+  margin-left: 2px;
+  padding: 4px 8px;
+  background: transparent;
+  border: 0;
+  color: var(--ink-faint);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.schedules-clear-filters:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.schedules-view-switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 2px;
+  background: var(--bg);
+}
+
+.schedules-view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.schedules-view-tab svg {
+  width: 14px; height: 14px;
+}
+
+.schedules-view-tab:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.schedules-view-tab.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px -1px rgba(0, 0, 0, .12);
+}
+
+/* ─── topbar buttons ──────────────────────────────────────────────────── */
+
+.schedules-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 120ms var(--ease-out), background 120ms var(--ease-out);
+}
+
+.schedules-btn:hover {
+  border-color: var(--border-strong);
+}
+
+.schedules-btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+
+.schedules-btn-primary:hover {
+  background: color-mix(in srgb, var(--accent) 85%, black);
+  border-color: color-mix(in srgb, var(--accent) 85%, black);
+}
+
+.schedules-btn-primary svg {
+  width: 14px; height: 14px;
+}
+
+.schedules-btn-quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-soft);
+}
+
+.schedules-btn-quiet:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.schedules-btn-danger {
+  background: color-mix(in srgb, #b91c1c 8%, var(--surface));
+  color: #b91c1c;
+  border-color: color-mix(in srgb, #b91c1c 35%, var(--border));
+}
+
+.schedules-btn-danger:hover {
+  background: #b91c1c;
+  color: #fff;
+  border-color: #b91c1c;
+}
+
+.schedules-btn[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.schedules-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.schedules-icon-btn:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.schedules-icon-btn svg { width: 16px; height: 16px; }
+
+/* ─── agenda strip ────────────────────────────────────────────────────── */
+
+.schedules-agenda {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 75%, var(--surface));
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  flex-wrap: wrap;
+}
+
+.schedules-agenda.agenda-empty {
+  color: var(--ink-faint);
+}
+
+.agenda-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.agenda-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--pill-border, var(--border));
+  background: var(--pill-bg, transparent);
+  color: var(--pill-text, var(--ink));
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.agenda-pill strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.agenda-more {
+  color: var(--ink-faint);
+  font-size: 12px;
+}
+
+.schedules-error {
+  margin: 10px 18px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, #b91c1c 12%, var(--surface));
+  color: #b91c1c;
+  border: 1px solid color-mix(in srgb, #b91c1c 35%, var(--border));
+  font-size: 13px;
+}
+
+/* ─── body layout ─────────────────────────────────────────────────────── */
+
+.schedules-body {
+  flex: 1;
+  display: grid;
+  /* Always a single-column body. When the editor is closed, .schedules-main
+   * (list / calendar) fills it. When the editor is open, .schedules-main
+   * is hidden via the rule below and the editor is the only visible child,
+   * so it fills the full width — a true takeover, no side-by-side. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.schedules-shell.editor-open .schedules-main {
+  /* Hidden, not unmounted — closing the editor restores the list/calendar
+   * instantly without re-rendering the table or re-hashing pill colors. */
+  display: none;
+}
+
+.schedules-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ─── empty / loading ─────────────────────────────────────────────────── */
+
+.schedules-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 60px 32px;
+  text-align: center;
+  color: var(--ink-soft);
+  flex: 1;
+}
+
+.schedules-empty h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.schedules-empty p {
+  margin: 0;
+  font-size: 13px;
+  max-width: 420px;
+  line-height: 1.55;
+}
+
+/* ─── list view ───────────────────────────────────────────────────────── */
+
+.schedules-table-wrap {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.schedules-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.schedules-table:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.schedules-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 1;
+  text-align: left;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.schedules-table tbody td {
+  padding: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  vertical-align: middle;
+  color: var(--ink);
+}
+
+.schedules-table tbody tr {
+  transition: background 80ms var(--ease-out);
+}
+
+.schedules-table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+}
+
+.schedules-table tbody tr.active {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.schedules-table tbody tr.cursor {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  outline: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent);
+  outline-offset: -2px;
+}
+
+.schedule-color-cell {
+  width: 14px;
+  padding-right: 0 !important;
+  padding-left: 12px !important;
+}
+
+.schedule-color-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid;
+  box-sizing: content-box;
+}
+
+.schedule-name-cell {
+  max-width: 320px;
+  min-width: 200px;
+}
+
+.schedule-name-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  padding: 0;
+  color: var(--ink);
+  width: 100%;
+  font: inherit;
+}
+
+.schedule-name-btn strong {
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.schedule-prompt-snippet {
+  font-size: 12px;
+  color: var(--ink-faint);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.schedule-schedule-cell {
+  white-space: nowrap;
+  color: var(--ink-soft);
+}
+
+.schedule-paused {
+  color: var(--ink-faint);
+  font-style: italic;
+}
+
+.schedule-actions-cell {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+.schedule-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12px;
+  cursor: pointer;
+  min-width: 30px;
+  height: 30px;
+}
+
+.schedule-mini-btn svg { width: 14px; height: 14px; }
+
+.schedule-mini-btn:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+  border-color: var(--border);
+}
+
+.schedule-mini-btn-danger:hover {
+  color: #b91c1c;
+  border-color: color-mix(in srgb, #b91c1c 40%, var(--border));
+  background: color-mix(in srgb, #b91c1c 8%, var(--surface));
+}
+
+.schedule-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 500;
+  margin-left: 4px;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.schedule-tag-ok {
+  background: color-mix(in srgb, #16a34a 14%, transparent);
+  color: #166534;
+}
+
+.schedule-tag-error {
+  background: color-mix(in srgb, #b91c1c 14%, transparent);
+  color: #b91c1c;
+}
+
+.schedule-tag:hover {
+  filter: brightness(1.06);
+}
+
+/* ─── calendar view ───────────────────────────────────────────────────── */
+
+.schedules-calendar {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.cal-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+}
+
+.cal-month-label {
+  font-weight: 600;
+  font-size: 14px;
+  margin: 0 4px;
+}
+
+.cal-legend {
+  margin-left: auto;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 60%;
+}
+
+.cal-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+.cal-legend-dot {
+  width: 8px;
+  height: 8px;
+  border: 2px solid;
+  border-radius: 2px;
+  box-sizing: content-box;
+}
+
+.cal-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-auto-rows: minmax(96px, 1fr);
+  gap: 1px;
+  background: var(--border);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.cal-dow {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  text-align: center;
+}
+
+.cal-cell {
+  background: var(--surface);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cal-cell.out {
+  background: color-mix(in srgb, var(--bg) 70%, var(--surface));
+  color: var(--ink-faint);
+}
+
+.cal-cell.today {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.cal-cell.today .cal-daynum {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.cal-daynum {
+  align-self: flex-end;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-fires {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cal-fire {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  background: var(--pill-bg, color-mix(in srgb, var(--accent) 12%, transparent));
+  color: var(--pill-text, var(--ink));
+  border: 1px solid var(--pill-border, color-mix(in srgb, var(--accent) 30%, transparent));
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: inherit;
+}
+
+.cal-fire:hover { filter: brightness(1.05); }
+
+.cal-fire.past {
+  opacity: 0.55;
+  border-style: dashed;
+}
+
+.cal-fire.errored {
+  background: color-mix(in srgb, #b91c1c 14%, transparent);
+  border-color: color-mix(in srgb, #b91c1c 50%, transparent);
+  color: #b91c1c;
+  opacity: 0.85;
+}
+
+.cal-fire-icon { display: inline-flex; }
+.cal-fire-icon svg { width: 10px; height: 10px; }
+
+.cal-fire-time {
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  font-size: 10.5px;
+  opacity: 0.75;
+}
+
+.cal-fire-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-more {
+  font-size: 10.5px;
+  color: var(--ink-faint);
+  padding: 0 4px;
+}
+
+/* ─── editor sheet ────────────────────────────────────────────────────── */
+
+.schedules-editor {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  overflow: hidden;
+  min-width: 0;
+  /* Fade-up — the slide-in-from-right read like a side sheet, which the
+   * editor no longer is. With a full-body fill, fade-up announces the
+   * takeover without visual whiplash and works at any viewport width. */
+  animation: schedule-fade-up 160ms var(--ease-out);
+}
+
+@keyframes schedule-fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.schedules-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.schedules-editor-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.schedules-editor-form {
+  flex: 1;
+  overflow-y: auto;
+  /* Vertical: 20px top, ~100px bottom so the sticky action row clears
+   * scroll. Horizontal: 24px so the now-wider sheet doesn't have content
+   * hugging the edges. The inner column is also capped so on very wide
+   * screens (>1500px) we don't get one giant empty pasture. */
+  padding: 20px 24px 100px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
+}
+
+.schedules-editor-form > *:not(.schedules-editor-actions) {
+  /* Centre the form on a comfortable reading column. The editor surface
+   * fills the entire body width (1000+ px on a wide window), but the
+   * form content stays in a focused column so line lengths remain
+   * readable. The sticky actions row is exempt — it spans the full
+   * sheet width via negative margins below. */
+  width: 100%;
+  max-width: 880px;
+  align-self: center;
+}
+
+.editor-headline {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent) 7%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+}
+
+.editor-headline-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.editor-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.editor-section legend,
+.editor-section h3 {
+  padding: 0;
+  margin: 0 0 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.editor-segmented {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  padding: 2px;
+  width: fit-content;
+}
+
+.editor-segment {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.editor-segment input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.editor-segment:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.editor-segment.on {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px -1px rgba(0,0,0,.12);
+}
+
+.editor-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.editor-row-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.editor-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.editor-label,
+.editor-inline-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.editor-suffix {
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.schedules-editor-form input[type="text"],
+.schedules-editor-form input[type="number"],
+.schedules-editor-form input[type="date"],
+.schedules-editor-form input[type="time"],
+.schedules-editor-form input[type="datetime-local"],
+.schedules-editor-form select,
+.schedules-editor-form textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.schedules-editor-form textarea {
+  resize: vertical;
+  min-height: 110px;
+  font-family: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+  line-height: 1.5;
+}
+
+.schedules-editor-form input:focus,
+.schedules-editor-form select:focus,
+.schedules-editor-form textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+  outline: none;
+}
+
+.field-error {
+  display: block;
+  color: #b91c1c;
+  font-size: 11.5px;
+  margin-top: 2px;
+}
+
+[data-field] :is(input, textarea, select):invalid,
+[data-field] :is(input, textarea, select).invalid {
+  border-color: #b91c1c;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #b91c1c 18%, transparent);
+}
+
+/* day chips (weekly schedule) */
+
+.day-chips {
+  display: flex;
+  gap: 6px;
+}
+
+.day-chip {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.day-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.day-chip.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+
+.day-presets {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.day-preset {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.day-preset:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+/* preview block */
+
+.editor-preview-section {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.editor-preview-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.editor-preview-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.editor-preview-list li:nth-child(odd) {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.preview-time {
+  font-weight: 500;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.preview-rel {
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.editor-preview-empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-faint);
+  font-style: italic;
+}
+
+.editor-cost-card {
+  margin-top: 4px;
+  border-top: 1px dashed var(--border);
+  padding-top: 8px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--ink-soft);
+  cursor: help;
+}
+
+.cost-label {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  font-weight: 600;
+}
+
+.cost-row strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.schedules-editor-actions {
+  position: sticky;
+  bottom: 0;
+  /* Negative horizontal margins must match .schedules-editor-form's
+   * horizontal padding (24px) so the action bar spans the full sheet. */
+  margin: 8px -24px -20px;
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.editor-actions-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.editor-shortcut-hint {
+  font-size: 11px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* sidebar button: keep the rail rhythm consistent */
+body[data-sidebar="collapsed"] .sidebar-automations-btn {
+  border-top: none;
+  padding-top: 0;
+}
+
+/* When the panel is open, hide the chat-stage's own composer/header chrome
+ * via the same body-class affordance the ppt editor uses. */
+body.schedules-active .chat-header,
+body.schedules-active .composer-shell {
+  visibility: hidden;
+}
+
+@media (max-width: 980px) {
+  /* The editor always fills the body now — no floating-sheet positioning
+   * is needed at any width. Just shrink the search input so the topbar
+   * stays usable in narrow Electron windows. */
+  .schedules-search { width: 140px; }
+}
+
+@media (max-width: 640px) {
+  /* On very narrow viewports, stop centering the form column and let it
+   * fill the body edge-to-edge so we don't waste side space. The editor
+   * surface (sticky action bar, padding) keeps its 24-px gutter. */
+  .schedules-editor-form > *:not(.schedules-editor-actions) {
+    max-width: none;
+  }
+}
