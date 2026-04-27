@@ -40,7 +40,7 @@
     "@xterm/xterm": "^5.5.0",
     "cors": "^2.8.5",
     "dompurify": "^3.4.1",
-    "dotenv": "^16.4.5",
+    "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "marked": "^14.1.4",
     "playwright": "^1.59.1"
