@@ -92,5 +92,20 @@ export const icons = {
   trash: (opts) => svg('<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/>', opts),
   check: (opts) => svg('<polyline points="20 6 9 17 4 12"/>', opts),
   spinner: () => '<svg xmlns="' + NS + '" viewBox="0 0 24 24" class="doc-spinner" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="40 60"/></svg>',
-  dot: (opts) => svgFill('<circle cx="12" cy="12" r="5"/>', opts)
+  dot: (opts) => svgFill('<circle cx="12" cy="12" r="5"/>', opts),
+  cpu: (opts) => svg(
+    '<circle cx="12" cy="12" r="3.5"/>' +
+    '<path d="M12 4v2M12 18v2M4 12h2M18 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+    opts
+  ),
+  brain: (opts) => svg(
+    '<path d="M9 18v-1a4 4 0 0 1-1.5-7.7A5 5 0 1 1 16.5 9.3 4 4 0 0 1 15 17v1"/>' +
+    '<line x1="9" y1="21" x2="15" y2="21"/>',
+    opts
+  ),
+  shield: (opts) => svg(
+    '<path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/>' +
+    '<path d="M9 12l2 2 4-5"/>',
+    opts
+  )
 };

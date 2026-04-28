@@ -7,19 +7,24 @@
 //   - Body: timeline of user prompts, AI text replies, and tool-call cards.
 //     Reuses the existing tool-card.js renderer so the same activity model
 //     works in either layout.
-//   - Footer: prompt textarea + slide context chip + send.
+//   - Footer: model / thinking / agent-profile selects + slide-context chip
+//     + prompt textarea + send. The selects forward through the bottom
+//     composer's hidden <select>s so existing main.js handlers run unchanged.
 //
 // All chat traffic goes via the active session (`pi.sendMessage`) — the
 // presentation_* tools mutate the deck server-side and the SSE fan-out in
 // index.js pushes tool-call cards into state.pptEditor.toolCalls. We don't
 // open a fresh EventSource here.
-//
-// Onboarding chips appear inline above the timeline when the deck is brand
-// new. Contextual chips ("Tighten this slide", "Two-column compare", …) sit
-// just above the textarea so they're always one click away.
 
 import { state, render } from '../../state/store.js';
 import { pi } from '../../services/ipc.js';
+import { dom } from '../../ui/dom.js';
+import {
+  activeModelKey,
+  buildModelOptions,
+  firstAvailableModelKey
+} from '../../services/models.js';
+import { humanizeToken } from '../../lib/format.js';
 import { deriveSlideTitle } from './deck-view-model.js';
 import { renderToolCallCard } from './tool-card.js';
 import { renderPromptChips } from './prompt-chips.js';
@@ -78,7 +83,6 @@ function renderTimeline(calls) {
 }
 
 function renderFooter(deck) {
-  const focused = state.pptEditor.commandBarFocused;
   const slide = deck && deck.slides[state.pptEditor.activeSlideIndex];
   const idx = state.pptEditor.activeSlideIndex;
   const sel = state.pptEditor.selectedElementId;
@@ -93,8 +97,12 @@ function renderFooter(deck) {
   }
 
   return [
-    `<footer class="ppt-chat-footer${focused ? ' is-focused' : ''}">`,
+    // is-focused styling now driven by CSS :focus-within (see ppt-editor.css)
+    // so we don't have to render() on focus/blur — that loop used to steal
+    // focus from the textarea on click.
+    `<footer class="ppt-chat-footer">`,
     showChips ? `<div class="ppt-chat-chips">${renderPromptChips({ onboarding: false })}</div>` : '',
+    renderControls(),
     `<form class="ppt-chat-form" data-role="chat-form">`,
     contextLabel
       ? `<span class="ppt-chat-context" title="The agent will use this slide as context">${icons.sparkle({ size: 12 })}<span>${escHtml(contextLabel)}</span></span>`
@@ -106,6 +114,57 @@ function renderFooter(deck) {
     `</form>`,
     `</footer>`
   ].join('');
+}
+
+// Renders the model / thinking / agent-profile select row. Same approach as
+// the doc-editor: change events forward into the bottom composer's hidden
+// selects so existing handlers in main.js do all the actual work.
+function renderControls() {
+  const selectedModel = activeModelKey() || state.preferredModelKey || firstAvailableModelKey() || '';
+  const modelOpts = buildModelOptions(selectedModel);
+
+  const session = state.activeSession;
+  const thinkingLevels = (session && session.availableThinkingLevels) || [];
+  const showThinking = !!(session && session.supportsThinking) && thinkingLevels.length > 0;
+  const currentThinking = (session && session.thinkingLevel) || (thinkingLevels[0] || '');
+
+  const profiles = Array.isArray(state.agentProfiles) ? state.agentProfiles : [];
+  const showProfile = profiles.length > 1;
+  const selectedProfile = state.selectedAgentProfileId
+    || (profiles[0] && profiles[0].id)
+    || 'default';
+
+  const parts = [
+    `<label class="ppt-chat-select" title="Model">`,
+    `  <span class="ppt-chat-select-icon" aria-hidden="true">${icons.cpu({ size: 12 })}</span>`,
+    `  <select data-role="ppt-chat-model" aria-label="Model">${modelOpts}</select>`,
+    `</label>`
+  ];
+  if (showThinking) {
+    parts.push(
+      `<label class="ppt-chat-select" title="Thinking">`,
+      `  <span class="ppt-chat-select-icon" aria-hidden="true">${icons.brain({ size: 12 })}</span>`,
+      `  <select data-role="ppt-chat-thinking" aria-label="Thinking">`,
+      thinkingLevels.map((lv) => `<option value="${escAttr(lv)}">${escHtml(humanizeToken(lv))}</option>`).join(''),
+      `  </select>`,
+      `</label>`
+    );
+  }
+  if (showProfile) {
+    parts.push(
+      `<label class="ppt-chat-select" title="Agent profile">`,
+      `  <span class="ppt-chat-select-icon" aria-hidden="true">${icons.shield({ size: 12 })}</span>`,
+      `  <select data-role="ppt-chat-profile" aria-label="Agent profile">`,
+      profiles.map((p) => `<option value="${escAttr(p.id)}">${escHtml(p.name || p.id)}</option>`).join(''),
+      `  </select>`,
+      `</label>`
+    );
+  }
+
+  return `<div class="ppt-chat-controls" data-role="ppt-chat-controls"
+    data-selected-model="${escAttr(selectedModel)}"
+    data-selected-thinking="${escAttr(currentThinking)}"
+    data-selected-profile="${escAttr(selectedProfile)}">${parts.join('')}</div>`;
 }
 
 function placeholder() {
@@ -149,8 +208,6 @@ export function bindChatPane(root, { runOperation }) {
   }
 
   function onInput() { autosize(); }
-  function onFocus() { state.pptEditor.commandBarFocused = true; render(); }
-  function onBlur() { state.pptEditor.commandBarFocused = false; render(); }
 
   async function submit() {
     const text = (input.value || '').trim();
@@ -185,10 +242,11 @@ export function bindChatPane(root, { runOperation }) {
     input.focus();
   }
 
+  // Wire up the model / thinking / agent-profile selects.
+  const unbindControls = bindControls(root);
+
   form.addEventListener('submit', onSubmit);
   input.addEventListener('input', onInput);
-  input.addEventListener('focus', onFocus);
-  input.addEventListener('blur', onBlur);
   input.addEventListener('keydown', onKeydown);
   root.addEventListener('click', onChipClick);
   autosize();
@@ -204,11 +262,61 @@ export function bindChatPane(root, { runOperation }) {
     root.removeEventListener('click', onToggle);
     form.removeEventListener('submit', onSubmit);
     input.removeEventListener('input', onInput);
-    input.removeEventListener('focus', onFocus);
-    input.removeEventListener('blur', onBlur);
     input.removeEventListener('keydown', onKeydown);
     root.removeEventListener('click', onChipClick);
+    if (unbindControls) unbindControls();
   };
+}
+
+function bindControls(root) {
+  const wrap = root.querySelector('[data-role="ppt-chat-controls"]');
+  if (!wrap) return () => {};
+
+  const modelSel    = wrap.querySelector('[data-role="ppt-chat-model"]');
+  const thinkingSel = wrap.querySelector('[data-role="ppt-chat-thinking"]');
+  const profileSel  = wrap.querySelector('[data-role="ppt-chat-profile"]');
+
+  if (modelSel) {
+    const v = wrap.getAttribute('data-selected-model') || '';
+    if (v && hasOption(modelSel, v)) modelSel.value = v;
+  }
+  if (thinkingSel) {
+    const v = wrap.getAttribute('data-selected-thinking') || '';
+    if (v && hasOption(thinkingSel, v)) thinkingSel.value = v;
+  }
+  if (profileSel) {
+    const v = wrap.getAttribute('data-selected-profile') || '';
+    if (v && hasOption(profileSel, v)) profileSel.value = v;
+  }
+
+  function forward(srcSel, hiddenSel) {
+    if (!srcSel || !hiddenSel) return null;
+    function onChange() {
+      try {
+        hiddenSel.value = srcSel.value;
+        hiddenSel.dispatchEvent(new Event('change', { bubbles: true }));
+      } catch (err) {
+        console.error('[ppt-editor] select forward failed', err);
+      }
+    }
+    srcSel.addEventListener('change', onChange);
+    return () => srcSel.removeEventListener('change', onChange);
+  }
+
+  const unbinders = [
+    forward(modelSel,    dom.modelSelect),
+    forward(thinkingSel, dom.thinkingSelect),
+    forward(profileSel,  dom.agentProfileSelect)
+  ].filter(Boolean);
+
+  return () => unbinders.forEach((u) => u());
+}
+
+function hasOption(select, value) {
+  for (let i = 0; i < select.options.length; i++) {
+    if (select.options[i].value === value) return true;
+  }
+  return false;
 }
 
 // Push helpers — re-used by the editor index so SSE fan-out can land cards

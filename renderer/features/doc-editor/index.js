@@ -363,15 +363,46 @@ export function renderDocEditor() {
 // Render or re-render the right-edge chat pane in place. The function is
 // idempotent: it tears down any prior bindings before re-mounting so the
 // listeners don't accumulate.
+//
+// Re-render preserves the prompt textarea's value, selection, and focus so a
+// render triggered while the user is mid-sentence (SSE event, tool-call card,
+// etc.) doesn't blank the input or steal focus from the textarea.
 function bindChatPane() {
   if (!mount) return;
   const wrap = mount.querySelector('[data-role="doc-chat-mount"]');
   if (!wrap) return;
+
+  const oldInput = wrap.querySelector('[data-role="doc-chat-input"]');
+  const wasFocused = !!(oldInput && document.activeElement === oldInput);
+  const preserved = oldInput
+    ? {
+        value: oldInput.value,
+        start: oldInput.selectionStart,
+        end:   oldInput.selectionEnd
+      }
+    : null;
+
   if (unbindChatPane) { unbindChatPane(); unbindChatPane = null; }
   wrap.innerHTML = renderDocChatPane();
   // The chat pane is the immediate child <aside>.
   const chatRoot = wrap.querySelector('.doc-chat');
   if (chatRoot) unbindChatPane = bindDocChatPane(chatRoot);
+
+  if (preserved) {
+    const newInput = wrap.querySelector('[data-role="doc-chat-input"]');
+    if (newInput) {
+      newInput.value = preserved.value;
+      if (wasFocused) {
+        newInput.focus();
+        try { newInput.setSelectionRange(preserved.start, preserved.end); } catch { /* selection may be out of range after value change */ }
+      }
+      // Re-trigger autosize so the height matches the restored value.
+      try {
+        newInput.style.height = 'auto';
+        newInput.style.height = Math.min(newInput.scrollHeight, 200) + 'px';
+      } catch { /* non-fatal */ }
+    }
+  }
 }
 
 function layoutShellHtml() {

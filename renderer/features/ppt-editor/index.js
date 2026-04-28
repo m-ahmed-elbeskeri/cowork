@@ -364,8 +364,37 @@ export function renderPptEditor() {
     if (btn) btn.addEventListener('click', () => closePptEditor({ guarded: false }));
     return;
   }
+  // Preserve the chat-input value/selection/focus across the full mount
+  // rebuild so a render mid-typing (SSE event, tool-call card, etc.) doesn't
+  // wipe what the user is typing or steal focus. The same fix lives in
+  // doc-editor/index.js bindChatPane.
+  const oldChatInput = mount.querySelector('[data-role="chat-input"]');
+  const wasFocused = !!(oldChatInput && document.activeElement === oldChatInput);
+  const preserved = oldChatInput
+    ? {
+        value: oldChatInput.value,
+        start: oldChatInput.selectionStart,
+        end:   oldChatInput.selectionEnd
+      }
+    : null;
+
   mount.innerHTML = renderShellHTML();
   bindShell();
+
+  if (preserved) {
+    const newChatInput = mount.querySelector('[data-role="chat-input"]');
+    if (newChatInput) {
+      newChatInput.value = preserved.value;
+      if (wasFocused) {
+        newChatInput.focus();
+        try { newChatInput.setSelectionRange(preserved.start, preserved.end); } catch { /* selection may be out of range after value change */ }
+      }
+      try {
+        newChatInput.style.height = 'auto';
+        newChatInput.style.height = Math.min(newChatInput.scrollHeight, 200) + 'px';
+      } catch { /* non-fatal */ }
+    }
+  }
 }
 
 function syncComposerMenu() {

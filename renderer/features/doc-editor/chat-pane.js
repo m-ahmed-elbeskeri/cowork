@@ -2,11 +2,26 @@
 // chat-pane.js but uses the doc command-bar's existing dispatch + tool-card
 // renderer so we don't duplicate the message protocol.
 //
-// Layout: header / scrolling timeline body / sticky footer with chips and
-// prompt textarea. Collapses to a thin rail (sparkle button) on demand.
+// Layout: header / scrolling timeline body / sticky footer with chips, model
+// + thinking + agent-profile selects, and the prompt textarea.
+// Collapses to a thin rail (sparkle button) on demand.
+//
+// Model / thinking / agent-profile selects are sourced from the same state
+// the bottom composer uses (state.models, state.activeSession, etc.). On
+// change they forward the value through `dom.modelSelect` /
+// `dom.thinkingSelect` / `dom.agentProfileSelect` so the existing handlers
+// in main.js do the actual work — no duplicate API logic, and the bottom
+// composer's selection stays in sync for when the editor is closed.
 
 import { state, render } from '../../state/store.js';
 import { pi } from '../../services/ipc.js';
+import { dom } from '../../ui/dom.js';
+import {
+  activeModelKey,
+  buildModelOptions,
+  firstAvailableModelKey
+} from '../../services/models.js';
+import { humanizeToken } from '../../lib/format.js';
 import { icons } from './icons.js';
 import { humaniseToolName, pushToolCall } from './command-bar.js';
 
@@ -83,7 +98,6 @@ function renderCard(c) {
 }
 
 function renderFooter(empty) {
-  const focused = state.docEditor.commandBarFocused;
   const chips = empty ? ONBOARDING_CHIPS : CONTEXT_CHIPS;
   const chipsHtml = chips.map((c) => `
     <button type="button" class="doc-prompt-chip" data-role="doc-prompt-chip" data-prompt="${escAttr(c.prompt)}">
@@ -96,8 +110,12 @@ function renderFooter(empty) {
   const ctxLabel = sel ? `Cursor in paragraph` : 'Whole document';
 
   return [
-    `<footer class="doc-chat-footer${focused ? ' is-focused' : ''}">`,
+    // is-focused is now driven by CSS :focus-within so we don't need a JS
+    // class toggle (which used to trigger a render loop and steal focus from
+    // the textarea on click).
+    `<footer class="doc-chat-footer">`,
     `<div class="doc-chat-chips">${chipsHtml}</div>`,
+    renderControls(),
     `<form class="doc-chat-form" data-role="doc-chat-form">`,
     `<span class="doc-chat-context">${icons.sparkle({ size: 12 })}<span>${escHtml(ctxLabel)}</span></span>`,
     `<textarea class="doc-chat-input" data-role="doc-chat-input" rows="1"`,
@@ -107,6 +125,61 @@ function renderFooter(empty) {
     `</form>`,
     `</footer>`
   ].join('');
+}
+
+// Renders the model / thinking / agent-profile select row. Values are sourced
+// from the same state the bottom composer reads; change events forward into
+// dom.modelSelect / dom.thinkingSelect / dom.agentProfileSelect so the
+// existing main.js handlers run unchanged.
+function renderControls() {
+  const selectedModel = activeModelKey() || state.preferredModelKey || firstAvailableModelKey() || '';
+  const modelOpts = buildModelOptions(selectedModel);
+
+  const session = state.activeSession;
+  const thinkingLevels = (session && session.availableThinkingLevels) || [];
+  const showThinking = !!(session && session.supportsThinking) && thinkingLevels.length > 0;
+  const currentThinking = (session && session.thinkingLevel) || (thinkingLevels[0] || '');
+
+  const profiles = Array.isArray(state.agentProfiles) ? state.agentProfiles : [];
+  const showProfile = profiles.length > 1;
+  const selectedProfile = state.selectedAgentProfileId
+    || (profiles[0] && profiles[0].id)
+    || 'default';
+
+  const parts = [
+    `<label class="doc-chat-select" title="Model">`,
+    `  <span class="doc-chat-select-icon" aria-hidden="true">${icons.cpu({ size: 12 })}</span>`,
+    `  <select data-role="doc-chat-model" aria-label="Model">${modelOpts}</select>`,
+    `</label>`
+  ];
+  if (showThinking) {
+    parts.push(
+      `<label class="doc-chat-select" title="Thinking">`,
+      `  <span class="doc-chat-select-icon" aria-hidden="true">${icons.brain({ size: 12 })}</span>`,
+      `  <select data-role="doc-chat-thinking" aria-label="Thinking">`,
+      thinkingLevels.map((lv) => `<option value="${escAttr(lv)}">${escHtml(humanizeToken(lv))}</option>`).join(''),
+      `  </select>`,
+      `</label>`
+    );
+  }
+  if (showProfile) {
+    parts.push(
+      `<label class="doc-chat-select" title="Agent profile">`,
+      `  <span class="doc-chat-select-icon" aria-hidden="true">${icons.shield({ size: 12 })}</span>`,
+      `  <select data-role="doc-chat-profile" aria-label="Agent profile">`,
+      profiles.map((p) => `<option value="${escAttr(p.id)}">${escHtml(p.name || p.id)}</option>`).join(''),
+      `  </select>`,
+      `</label>`
+    );
+  }
+
+  // The selected values are wired up after mount in `bindControls` (native
+  // select.value) so we don't have to render a `selected` attribute on each
+  // <option> — simpler and avoids escaping subtleties.
+  return `<div class="doc-chat-controls" data-role="doc-chat-controls"
+    data-selected-model="${escAttr(selectedModel)}"
+    data-selected-thinking="${escAttr(currentThinking)}"
+    data-selected-profile="${escAttr(selectedProfile)}">${parts.join('')}</div>`;
 }
 
 export function bindDocChatPane(root) {
@@ -134,8 +207,6 @@ export function bindDocChatPane(root) {
     input.style.height = h + 'px';
   }
   function onInput() { autosize(); }
-  function onFocus() { state.docEditor.commandBarFocused = true; render(); }
-  function onBlur()  { state.docEditor.commandBarFocused = false; render(); }
 
   async function dispatch(text) {
     const docId = state.docEditor.docId;
@@ -180,10 +251,13 @@ export function bindDocChatPane(root) {
     input.focus();
   }
 
+  // Wire up the model / thinking / agent-profile selects. Their change events
+  // are forwarded to the bottom composer's hidden selects so the existing
+  // session-update logic in main.js fires.
+  const unbindControls = bindControls(root);
+
   form.addEventListener('submit', onSubmit);
   input.addEventListener('input', onInput);
-  input.addEventListener('focus', onFocus);
-  input.addEventListener('blur', onBlur);
   input.addEventListener('keydown', onKeydown);
   root.addEventListener('click', onChipClick);
   autosize();
@@ -198,11 +272,65 @@ export function bindDocChatPane(root) {
     root.removeEventListener('click', onToggle);
     form.removeEventListener('submit', onSubmit);
     input.removeEventListener('input', onInput);
-    input.removeEventListener('focus', onFocus);
-    input.removeEventListener('blur', onBlur);
     input.removeEventListener('keydown', onKeydown);
     root.removeEventListener('click', onChipClick);
+    if (unbindControls) unbindControls();
   };
+}
+
+// Wire up the model / thinking / profile selects. Each forwards its value to
+// the existing bottom-composer select and dispatches a 'change' event so the
+// main.js handler runs (state update, API call, refresh, toast).
+function bindControls(root) {
+  const wrap = root.querySelector('[data-role="doc-chat-controls"]');
+  if (!wrap) return () => {};
+
+  const modelSel    = wrap.querySelector('[data-role="doc-chat-model"]');
+  const thinkingSel = wrap.querySelector('[data-role="doc-chat-thinking"]');
+  const profileSel  = wrap.querySelector('[data-role="doc-chat-profile"]');
+
+  // Set initial values from the data-* attributes set during render.
+  if (modelSel) {
+    const v = wrap.getAttribute('data-selected-model') || '';
+    if (v && hasOption(modelSel, v)) modelSel.value = v;
+  }
+  if (thinkingSel) {
+    const v = wrap.getAttribute('data-selected-thinking') || '';
+    if (v && hasOption(thinkingSel, v)) thinkingSel.value = v;
+  }
+  if (profileSel) {
+    const v = wrap.getAttribute('data-selected-profile') || '';
+    if (v && hasOption(profileSel, v)) profileSel.value = v;
+  }
+
+  function forward(srcSel, hiddenSel) {
+    if (!srcSel || !hiddenSel) return null;
+    function onChange() {
+      try {
+        hiddenSel.value = srcSel.value;
+        hiddenSel.dispatchEvent(new Event('change', { bubbles: true }));
+      } catch (err) {
+        console.error('[doc-editor] select forward failed', err);
+      }
+    }
+    srcSel.addEventListener('change', onChange);
+    return () => srcSel.removeEventListener('change', onChange);
+  }
+
+  const unbinders = [
+    forward(modelSel,    dom.modelSelect),
+    forward(thinkingSel, dom.thinkingSelect),
+    forward(profileSel,  dom.agentProfileSelect)
+  ].filter(Boolean);
+
+  return () => unbinders.forEach((u) => u());
+}
+
+function hasOption(select, value) {
+  for (let i = 0; i < select.options.length; i++) {
+    if (select.options[i].value === value) return true;
+  }
+  return false;
 }
 
 function describeContext() {

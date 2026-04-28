@@ -90,27 +90,39 @@
 
 /* ─── editor panel + layout ──────────────────────────────────────────── */
 
+/* The panel pins to its parent (.conversation-stage) and fills it edge-to-
+   edge. The parent is `position: relative` so `inset: 0` gives us the full
+   stage. This mirrors .ppt-editor-panel — using `flex: 1` here would do
+   nothing because .conversation-stage is a plain block, not a flex container,
+   so the editor would only be as tall as its content. */
 .doc-editor-panel {
-  position: relative;
-  flex: 1 1 auto;
+  position: absolute;
+  inset: 0;
   display: flex;
-  min-height: 0;
   background: var(--bg, #efebe1);
+  color: var(--ink, #252116);
+  z-index: 10;
   overflow: hidden;
 }
 .doc-editor-panel.hidden { display: none; }
 
 .doc-editor-mount {
-  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
 
-body.doc-editor-active .chat-stage,
-body.doc-editor-active .messages-area {
-  /* When the editor is open, hide chrome the editor doesn't need. */
-}
+/* When the doc editor takes over the conversation stage, make the stage
+   fill the chat-stage column (it's normally flex:1 but we restate it for
+   clarity) and hide the chrome that belongs to the chat surface so it
+   doesn't bleed in below the editor. Mirrors components/ppt-editor.css. */
+body.doc-editor-active .conversation-stage { position: relative; flex: 1; min-height: 0; }
+body.doc-editor-active .composer-shell { display: none; }
+body.doc-editor-active .pinned-zone,
+body.doc-editor-active .floating-panels,
+body.doc-editor-active .context-warning { display: none; }
 
 .doc-editor-loading,
 .doc-editor-error {
@@ -133,12 +145,20 @@ body.doc-editor-active .messages-area {
     "body";
   flex: 1 1 auto;
   min-height: 0;
+  /* Cover the panel edge-to-edge — width 100% comes from .doc-editor-mount,
+     but the layout itself needs to be able to fill it. */
+  width: 100%;
+  height: 100%;
 }
 .doc-editor-topbar { grid-area: topbar; }
 .doc-editor-body {
   grid-area: body;
   display: grid;
   grid-template-columns: 1fr 360px;
+  /* Force the implicit row to fill body's height — without this the row
+     defaults to `auto` (content size) and any content shorter than the
+     panel leaves empty space below the editor + chat. */
+  grid-auto-rows: 1fr;
   min-height: 0;
 }
 .doc-editor-layout.chat-collapsed .doc-editor-body {
@@ -147,6 +167,7 @@ body.doc-editor-active .messages-area {
 .doc-editor-chat-mount {
   display: flex;
   min-height: 0;
+  min-width: 0;
 }
 
 /* ─── topbar ─────────────────────────────────────────────────────────── */
@@ -209,8 +230,10 @@ body.doc-editor-active .messages-area {
 /* ─── paper plate + formatting toolbar + surface ─────────────────────── */
 
 .doc-editor-paper {
-  flex: 1 1 auto;
+  /* Grid cell — stretches to fill the row by default. min-height: 0 lets
+     `overflow: auto` work when content overflows. */
   min-height: 0;
+  min-width: 0;
   overflow: auto;
   padding: 24px 24px 16px;
   display: flex;
@@ -263,7 +286,8 @@ body.doc-editor-active .messages-area {
 .doc-toolbar-btn[disabled] { opacity: 0.35; cursor: not-allowed; }
 
 .doc-surface {
-  width: min(820px, 100%);
+  width: 100%;
+  max-width: 820px;
   background: #fefcf6;
   color: #1a1814;
   border: 1px solid color-mix(in srgb, var(--ink, #252116) 10%, transparent);
@@ -274,6 +298,11 @@ body.doc-editor-active .messages-area {
   font-size: 16px;
   line-height: 1.55;
   outline: none;
+  /* Grow vertically to fill the cream plate. Without flex-grow the surface
+     would only be as tall as its content (or `min-height: 60vh`), leaving
+     empty cream below it on tall windows. min-height keeps a sensible
+     floor on very short viewports. */
+  flex: 1 0 auto;
   min-height: 60vh;
 }
 .doc-surface:focus { outline: none; }
@@ -711,8 +740,12 @@ body.doc-editor-active .messages-area {
   flex-direction: column;
   gap: 8px;
   background: color-mix(in srgb, var(--ink, #252116) 2%, var(--surface, #f6f4ef));
+  /* Focus is now driven by :focus-within rather than a JS class. The old
+     `.is-focused` toggle re-rendered the whole pane on every focus event,
+     which destroyed the textarea before the click could complete focus. */
+  transition: background-color 0.15s var(--ease-out, ease);
 }
-.doc-chat-footer.is-focused {
+.doc-chat-footer:focus-within {
   background: color-mix(in srgb, var(--accent, #bf7743) 6%, var(--surface, #f6f4ef));
 }
 .doc-chat-chips {
@@ -721,6 +754,64 @@ body.doc-editor-active .messages-area {
   gap: 6px;
 }
 .doc-prompt-chip-glyph { display: inline-flex; opacity: 0.7; margin-right: 4px; }
+
+/* Model / thinking / agent-profile select row above the textarea. The
+   selects forward into the bottom composer's hidden <select>s so the
+   existing handlers in main.js do all the actual work — no duplication. */
+.doc-chat-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.doc-chat-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--ink, #252116) 14%, transparent);
+  border-radius: 999px;
+  padding: 3px 8px 3px 8px;
+  cursor: pointer;
+  font-size: 11.5px;
+  color: var(--ink, #252116);
+  max-width: 100%;
+  min-width: 0;
+}
+.doc-chat-select:hover {
+  border-color: color-mix(in srgb, var(--accent, #bf7743) 30%, transparent);
+}
+.doc-chat-select:focus-within {
+  border-color: var(--accent, #bf7743);
+  box-shadow: var(--ring-accent);
+}
+.doc-chat-select-icon {
+  display: inline-flex;
+  opacity: 0.7;
+  flex: 0 0 auto;
+}
+.doc-chat-select select {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: none;
+  font: inherit;
+  font-size: 11.5px;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 14px 0 0;
+  /* Native chevron via a CSS background — same visual language as the
+     header model picker without pulling in the custom-picker JS. */
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+                    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 7px) 52%, calc(100% - 3px) 52%;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+  max-width: 14ch;
+  text-overflow: ellipsis;
+  outline: none;
+}
+.doc-chat-select select:focus { outline: none; }
 
 .doc-chat-form {
   display: flex;
@@ -732,7 +823,7 @@ body.doc-editor-active .messages-area {
   padding: 8px 10px;
   transition: border-color 0.15s var(--ease-out, ease), box-shadow 0.15s var(--ease-out, ease);
 }
-.doc-chat-footer.is-focused .doc-chat-form {
+.doc-chat-form:focus-within {
   border-color: var(--accent, #bf7743);
   box-shadow: var(--ring-accent);
 }
