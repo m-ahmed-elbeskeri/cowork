@@ -14,7 +14,7 @@
     "@mariozechner/pi-coding-agent": "^0.68.1",
     "@xmldom/xmldom": "^0.9.10",
     "cors": "^2.8.5",
-    "dotenv": "^16.4.5",
+    "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "jszip": "^3.10.1",
     "playwright": "^1.59.1",
